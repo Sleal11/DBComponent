@@ -1,0 +1,21 @@
+# Maven
+target/
+*.class
+
+# Configuración con credenciales - NO subir a GitHub
+src/main/resources/config.properties
+
+# Archivo de ejemplo sí puede subirse (sin contraseña real)
+!src/main/resources/config.properties.example
+
+# IDEs
+.idea/
+*.iml
+.eclipse/
+.classpath
+.project
+.settings/
+
+# Sistema operativo
+.DS_Store
+Thumbs.db

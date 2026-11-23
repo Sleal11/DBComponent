@@ -1,0 +1,10 @@
+# =============================================================
+#  DB Component - Archivo de ejemplo de configuración
+#  Copia este archivo como 'config.properties' y completa
+#  los valores con tu configuración real de PostgreSQL.
+# =============================================================
+
+db.url=jdbc:postgresql://localhost:5432/dbcomponent_db
+db.user=postgres
+db.password=TU_CONTRASEÑA_AQUI
+db.loginTimeout=10
