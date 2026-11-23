@@ -566,10 +566,10 @@ public class MainWindow extends JFrame {
     private void updateConnectionStatus() {
         if (dbComponent.isConnected()) {
             labelConnectionStatus.setText("● Conectado");
-            labelConnectionStatus.setForeground(new Color(187, 247, 208));
+            labelConnectionStatus.setForeground(STATUS_OK);
         } else {
             labelConnectionStatus.setText("● Sin conexión");
-            labelConnectionStatus.setForeground(new Color(254, 202, 202));
+            labelConnectionStatus.setForeground(STATUS_ERR);
         }
     }
 
