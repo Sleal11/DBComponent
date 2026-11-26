@@ -2,26 +2,13 @@ package com.dbcomponent.database;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.SQLException;
+import java.sql.Connection;// - 
+import java.sql.DriverManager; // - 
+import java.sql.SQLException; // -
 import java.util.Properties;
 
-/**
- * DatabaseConnection
- *
- * Responsabilidad única: abrir y cerrar conexiones JDBC con PostgreSQL.
- *
- * Lee los parámetros de conexión desde el archivo config.properties
- * ubicado en src/main/resources/. De esta manera, las credenciales
- * nunca están escritas directamente en el código fuente.
- *
- * Uso típico:
- *   DatabaseConnection db = new DatabaseConnection();
- *   Connection conn = db.getConnection();
- *   // ... usar conn ...
- *   db.closeConnection();
- */
+// HACERLO MAS DESACOPLADO 
+
 public class DatabaseConnection {
 
     // Parámetros leídos desde config.properties
@@ -33,18 +20,10 @@ public class DatabaseConnection {
     // La conexión activa. Null si no hay conexión establecida.
     private Connection connection;
 
-    /**
-     * Constructor: carga la configuración desde config.properties.
-     * Lanza IllegalStateException si el archivo no existe o está incompleto.
-     */
     public DatabaseConnection() {
         loadProperties();
     }
 
-    /**
-     * Lee config.properties desde el classpath (resources/).
-     * Almacena los valores en los campos de la clase.
-     */
     private void loadProperties() {
         // Nombre del archivo de configuración en resources/
         final String CONFIG_FILE = "config.properties";
@@ -89,15 +68,6 @@ public class DatabaseConnection {
         }
     }
 
-    /**
-     * Establece y retorna la conexión JDBC con PostgreSQL.
-     *
-     * Si ya existe una conexión abierta y válida, la retorna directamente
-     * sin abrir una nueva (reutilización de conexión).
-     *
-     * @return Connection objeto de conexión activa
-     * @throws SQLException si no se puede establecer la conexión
-     */
     public Connection getConnection() throws SQLException {
         // Si la conexión ya está abierta, la reutilizamos
         if (connection != null && !connection.isClosed()) {
@@ -113,12 +83,6 @@ public class DatabaseConnection {
         return connection;
     }
 
-    /**
-     * Cierra la conexión activa de forma segura.
-     * Si no hay conexión abierta, el método no hace nada.
-     *
-     * @throws SQLException si ocurre un error al cerrar la conexión
-     */
     public void closeConnection() throws SQLException {
         if (connection != null && !connection.isClosed()) {
             connection.close();
@@ -126,11 +90,6 @@ public class DatabaseConnection {
         }
     }
 
-    /**
-     * Verifica si existe una conexión abierta y válida.
-     *
-     * @return true si la conexión está activa, false en caso contrario
-     */
     public boolean isConnected() {
         try {
             return connection != null && !connection.isClosed();
@@ -139,10 +98,6 @@ public class DatabaseConnection {
         }
     }
 
-    /**
-     * Retorna la URL de conexión configurada (sin credenciales).
-     * Útil para mostrar información de estado en la interfaz.
-     */
     public String getUrl() {
         return url;
     }

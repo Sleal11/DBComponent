@@ -10,24 +10,6 @@ import java.awt.*;
 import java.sql.SQLException;
 import java.util.List;
 
-/**
- * MainWindow — Ventana principal de la aplicación de demostración.
- *
- * Implementa la interfaz gráfica con Java Swing para gestionar estudiantes.
- * Su única responsabilidad es presentar datos al usuario y capturar acciones.
- *
- * REGLA FUNDAMENTAL:
- * Esta clase NUNCA escribe SQL. Toda operación de base de datos
- * se delega al DBComponent a través de sus métodos públicos.
- *
- * ESTRUCTURA DE LA VENTANA:
- * ┌──────────────────────────────────────────────┐
- * │  Header: título + estado de conexión         │
- * ├────────────────────┬─────────────────────────┤
- * │  Panel formulario  │  Panel tabla            │
- * │  (campos + botones)│  (JTable de estudiantes)│
- * └────────────────────┴─────────────────────────┘
- */
 public class MainWindow extends JFrame {
 
     // =========================================================================

@@ -6,18 +6,6 @@ import com.dbcomponent.ui.MainWindow;
 import javax.swing.*;
 import java.sql.SQLException;
 
-/**
- * App — Punto de entrada de la aplicación.
- *
- * Responsabilidades:
- * 1. Inicializar el DBComponent.
- * 2. Intentar conectarse a la base de datos.
- * 3. Lanzar la interfaz gráfica en el Event Dispatch Thread (EDT) de Swing.
- *
- * El EDT (Event Dispatch Thread) es el hilo especial que Swing usa
- * para actualizar la interfaz. SwingUtilities.invokeLater garantiza
- * que la ventana se cree en ese hilo, como requiere Swing.
- */
 public class App {
 
     public static void main(String[] args) {
