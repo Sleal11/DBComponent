@@ -5,11 +5,12 @@
 @REM   mvnw.cmd compile          -> Compilar
 @REM   mvnw.cmd package          -> Generar JAR ejecutable
 @REM   mvnw.cmd clean package    -> Limpiar y empaquetar
-@REM   mvnw.cmd exec:java -Dexec.mainClass=com.dbcomponent.App -> Ejecutar
 @REM ----------------------------------------------------------------------------
-@SETLOCAL
-@SET BASE_DIR=%~dp0
-@SET WRAPPER_JAR=%BASE_DIR%.mvn\wrapper\maven-wrapper.jar
-@SET WRAPPER_LAUNCHER=org.apache.maven.wrapper.MavenWrapperMain
-@java -Xms64m -Xmx128m -classpath "%WRAPPER_JAR%" "-Dmaven.multiModuleProjectDirectory=%BASE_DIR%" %WRAPPER_LAUNCHER% %*
-@ENDLOCAL
+@ECHO OFF
+SETLOCAL
+SET "BASE_DIR=%~dp0"
+SET "PROJECT_DIR=%BASE_DIR:~0,-1%"
+SET "WRAPPER_JAR=%BASE_DIR%.mvn\wrapper\maven-wrapper.jar"
+SET "WRAPPER_LAUNCHER=org.apache.maven.wrapper.MavenWrapperMain"
+java -Xms64m -Xmx128m -classpath "%WRAPPER_JAR%" "-Dmaven.multiModuleProjectDirectory=%PROJECT_DIR%" %WRAPPER_LAUNCHER% %*
+ENDLOCAL

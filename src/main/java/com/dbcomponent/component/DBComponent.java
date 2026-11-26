@@ -1,170 +1,127 @@
 package com.dbcomponent.component;
 
-import com.dbcomponent.database.DatabaseConnection;
-import com.dbcomponent.model.Student;
+import com.dbcomponent.core.ConnectionProvider;
+import com.dbcomponent.core.DataAccessException;
+import com.dbcomponent.core.Dialect;
+import com.dbcomponent.core.DialectResolver;
+import com.dbcomponent.core.EntityMapping;
+import com.dbcomponent.core.JdbcRepository;
+import com.dbcomponent.core.Repository;
+import com.dbcomponent.core.SqlGenerator;
 
-import java.sql.*;
-import java.util.ArrayList;
+import java.sql.SQLException;
 import java.util.List;
+import java.util.Optional;
 
-public class DBComponent {
+/**
+ * Componente de acceso a datos totalmente genérico.
+ *
+ * <p>No importa modelos, tablas ni consultas concretas: todo se describe en
+ * {@link EntityMapping} y las diferencias de motor se resuelven en {@link Dialect}.
+ * El mismo objeto sirve para estudiantes, mascotas o cualquier otra entidad.</p>
+ *
+ * @param <T> tipo de la entidad
+ * @param <K> tipo de la clave primaria (Object admite int, long, UUID, String...)
+ */
+public class DBComponent<T, K> {
 
-    // Consultas SQL como constantes: fáciles de localizar y modificar
-    private static final String SQL_INSERT =
-        "INSERT INTO students (first_name, last_name, id_card, email, career) " +
-        "VALUES (?, ?, ?, ?, ?)";
+    private final ConnectionProvider provider;
+    private final EntityMapping<T> mapping;
+    private final Dialect dialect;
+    private final Repository<T, K> repository;
+    private final SqlGenerator sql;
 
-    private static final String SQL_FIND_ALL =
-        "SELECT id, first_name, last_name, id_card, email, career " +
-        "FROM students ORDER BY last_name, first_name";
-
-    private static final String SQL_FIND_BY_ID =
-        "SELECT id, first_name, last_name, id_card, email, career " +
-        "FROM students WHERE id = ?";
-
-    private static final String SQL_UPDATE =
-        "UPDATE students SET first_name=?, last_name=?, id_card=?, email=?, career=? " +
-        "WHERE id=?";
-
-    private static final String SQL_DELETE =
-        "DELETE FROM students WHERE id=?";
-
-    private static final String SQL_COUNT =
-        "SELECT COUNT(*) FROM students";
-
-    // La conexión a base de datos que usa este componente
-    private final DatabaseConnection databaseConnection;
-
-    public DBComponent() {
-        this.databaseConnection = new DatabaseConnection();
+    public DBComponent(ConnectionProvider provider, EntityMapping<T> mapping) {
+        this(provider, mapping, DialectResolver.resolve(provider, null));
     }
+
+    public DBComponent(ConnectionProvider provider, EntityMapping<T> mapping, Dialect dialect) {
+        this.provider = provider;
+        this.mapping = mapping;
+        this.dialect = dialect;
+        this.repository = new JdbcRepository<>(provider, mapping, dialect);
+        this.sql = new SqlGenerator(dialect);
+    }
+
+    // ── CRUD genérico ────────────────────────────────────────────────────────
+
+    public T insert(T entity) {
+        return repository.insert(entity);
+    }
+
+    public List<T> findAll() {
+        return repository.findAll();
+    }
+
+    public Optional<T> findById(K id) {
+        return repository.findById(id);
+    }
+
+    public boolean update(T entity) {
+        return repository.update(entity);
+    }
+
+    public boolean delete(K id) {
+        return repository.delete(id);
+    }
+
+    public long count() {
+        return repository.count();
+    }
+
+    // ── Esquema ──────────────────────────────────────────────────────────────
+
+    /** DDL generado desde los metadatos, adaptado al motor (SERIAL/AUTOINCREMENT...). */
+    public String createTableSql() {
+        return sql.createTable(mapping);
+    }
+
+    public void createTable() throws SQLException {
+        try (var statement = provider.getConnection().createStatement()) {
+            statement.execute(createTableSql());
+        }
+    }
+
+    // ── Conexión y metadatos ─────────────────────────────────────────────────
 
     public void connect() throws SQLException {
-        databaseConnection.getConnection();
+        provider.getConnection();
     }
 
-    
     public void disconnect() throws SQLException {
-        databaseConnection.closeConnection();
+        provider.close();
     }
 
     public boolean isConnected() {
-        return databaseConnection.isConnected();
+        return provider.isConnected();
     }
 
     public String getConnectionInfo() {
-        return databaseConnection.getUrl();
+        return provider.getDescription();
     }
 
-    // ACOPLADO
-    
-    public Student insert(Student student) throws SQLException {
-        Connection conn = databaseConnection.getConnection();
+    public EntityMapping<T> mapping() {
+        return mapping;
+    }
 
-        try (PreparedStatement stmt = conn.prepareStatement(
-                SQL_INSERT, Statement.RETURN_GENERATED_KEYS)) {
+    public Dialect dialect() {
+        return dialect;
+    }
 
-            // Asignar los parámetros en el orden de los '?' en SQL_INSERT
-            stmt.setString(1, student.getFirstName());
-            stmt.setString(2, student.getLastName());
-            stmt.setString(3, student.getIdCard());
-            stmt.setString(4, student.getEmail());
-            stmt.setString(5, student.getCareer());
+    public ConnectionProvider provider() {
+        return provider;
+    }
 
-            stmt.executeUpdate();
+    /** Acceso directo al repositorio cuando se prefiere la interfaz CRUD. */
+    public Repository<T, K> repository() {
+        return repository;
+    }
 
-            // Recuperar el ID autogenerado y asignarlo al objeto Student
-            try (ResultSet generatedKeys = stmt.getGeneratedKeys()) {
-                if (generatedKeys.next()) {
-                    student.setId(generatedKeys.getInt(1));
-                }
-            }
+    /** Traducción de errores JDBC para callers que prefieran SQLException. */
+    public static SQLException toSQLException(DataAccessException exception) {
+        if (exception.getCause() instanceof SQLException sql) {
+            return sql;
         }
-
-        return student;
-    }
-
-    public List<Student> findAll() throws SQLException {
-        Connection conn = databaseConnection.getConnection();
-        List<Student> students = new ArrayList<>();
-
-        // try-with-resources cierra stmt y rs automáticamente al salir del bloque
-        try (PreparedStatement stmt = conn.prepareStatement(SQL_FIND_ALL);
-             ResultSet rs = stmt.executeQuery()) {
-
-            while (rs.next()) {
-                students.add(mapResultSetToStudent(rs));
-            }
-        }
-
-        return students;
-    }
-
-    public Student findById(int id) throws SQLException {
-        Connection conn = databaseConnection.getConnection();
-
-        try (PreparedStatement stmt = conn.prepareStatement(SQL_FIND_BY_ID)) {
-            stmt.setInt(1, id);
-
-            try (ResultSet rs = stmt.executeQuery()) {
-                if (rs.next()) {
-                    return mapResultSetToStudent(rs);
-                }
-            }
-        }
-
-        return null; // No encontrado
-    }
-
-    public boolean update(Student student) throws SQLException {
-        Connection conn = databaseConnection.getConnection();
-
-        try (PreparedStatement stmt = conn.prepareStatement(SQL_UPDATE)) {
-            stmt.setString(1, student.getFirstName());
-            stmt.setString(2, student.getLastName());
-            stmt.setString(3, student.getIdCard());
-            stmt.setString(4, student.getEmail());
-            stmt.setString(5, student.getCareer());
-            stmt.setInt(6, student.getId());    // Condición WHERE id=?
-
-            int rowsAffected = stmt.executeUpdate();
-            return rowsAffected > 0;
-        }
-    }
-
-    public boolean delete(int id) throws SQLException {
-        Connection conn = databaseConnection.getConnection();
-
-        try (PreparedStatement stmt = conn.prepareStatement(SQL_DELETE)) {
-            stmt.setInt(1, id);
-
-            int rowsAffected = stmt.executeUpdate();
-            return rowsAffected > 0;
-        }
-    }
-
-    public int count() throws SQLException {
-        Connection conn = databaseConnection.getConnection();
-
-        try (PreparedStatement stmt = conn.prepareStatement(SQL_COUNT);
-             ResultSet rs = stmt.executeQuery()) {
-
-            if (rs.next()) {
-                return rs.getInt(1);
-            }
-        }
-
-        return 0;
-    }
-
-    private Student mapResultSetToStudent(ResultSet rs) throws SQLException {
-        return new Student(
-            rs.getInt("id"),
-            rs.getString("first_name"),
-            rs.getString("last_name"),
-            rs.getString("id_card"),
-            rs.getString("email"),
-            rs.getString("career")
-        );
+        return new SQLException(exception.getMessage(), exception);
     }
 }

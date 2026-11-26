@@ -1,58 +1,77 @@
 package com.dbcomponent;
 
-import com.dbcomponent.component.DBComponent;
+import com.dbcomponent.core.ConfiguredDataContextProvider;
+import com.dbcomponent.core.DataContext;
+import com.dbcomponent.demo.StudentMapping;
+import com.dbcomponent.demo.pets.PetMapping;
+import com.dbcomponent.record.EntityDescriptor;
 import com.dbcomponent.ui.MainWindow;
 
 import javax.swing.*;
-import java.sql.SQLException;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
+/**
+ * Punto de entrada: registra dominios y deja que la configuración decida
+ * cuál se usa en cada base de datos.
+ */
 public class App {
 
     public static void main(String[] args) {
+        // Catálogo de dominios disponibles. La librería no conoce ninguno.
+        // Se admiten alias cortos y nombres fully-qualified en config.properties.
+        Map<String, EntityDescriptor> descriptors = new LinkedHashMap<>();
+        register(descriptors, "students", new StudentMapping());
+        register(descriptors, "pets", new PetMapping());
 
-        // 1. Inicializar el DB Component (carga config.properties)
-        DBComponent dbComponent = new DBComponent();
+        String activeOverride = args.length > 0 ? args[0] : null;
 
-        // 2. Intentar conectar a PostgreSQL antes de abrir la ventana
+        ConfiguredDataContextProvider contexts;
         try {
-            dbComponent.connect();
-            System.out.println("✅ Conexión establecida con PostgreSQL.");
-            System.out.println("   URL: " + dbComponent.getConnectionInfo());
-
-        } catch (SQLException e) {
-            // Si no conecta, mostramos un aviso pero la app sigue abriendo
-            // La ventana mostrará el estado "Sin conexión"
-            System.err.println("⚠️  No se pudo conectar a la base de datos.");
-            System.err.println("   " + e.getMessage());
-            System.err.println("   Verifica config.properties y que PostgreSQL esté activo.");
-
-            // Avisar al usuario con un diálogo antes de abrir la ventana
-            JOptionPane.showMessageDialog(
-                null,
-                "No se pudo conectar a la base de datos.\n\n" +
-                "Verifica que:\n" +
-                "  • PostgreSQL esté ejecutándose.\n" +
-                "  • La base de datos 'dbcomponent_db' exista.\n" +
-                "  • Los datos en config.properties sean correctos.\n\n" +
-                "Detalle: " + e.getMessage(),
-                "Error de conexión",
-                JOptionPane.ERROR_MESSAGE
-            );
+            contexts = ConfiguredDataContextProvider.load(descriptors, activeOverride);
+        } catch (RuntimeException e) {
+            JOptionPane.showMessageDialog(null,
+                "No se pudo leer la configuración.\n\n" + e.getMessage(),
+                "Error de configuración", JOptionPane.ERROR_MESSAGE);
+            return;
         }
 
-        // 3. Lanzar la interfaz gráfica en el Event Dispatch Thread
-        final DBComponent component = dbComponent;
+        if (contexts.names().isEmpty()) {
+            JOptionPane.showMessageDialog(null,
+                "No hay orígenes de datos configurados.\nRevisa config.properties.",
+                "Error de configuración", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+
+        String active = contexts.activeName();
+        try {
+            DataContext context = contexts.get(active);
+            context.open();
+            System.out.println("✅ Contexto activo: " + active
+                + " — " + context.provider().getDescription());
+        } catch (RuntimeException e) {
+            System.err.println("⚠️  " + e.getMessage());
+            JOptionPane.showMessageDialog(null,
+                "No se pudo conectar con el origen activo.\n\n" +
+                "Perfil: " + active + "\n" +
+                "Detalle: " + e.getMessage() + "\n\n" +
+                "Puedes seleccionar otro origen en el combo de la ventana.",
+                "Error de conexión", JOptionPane.ERROR_MESSAGE);
+        }
+
         SwingUtilities.invokeLater(() -> {
             try {
-                // Usar el Look & Feel del sistema operativo para mejor integración visual
                 UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
             } catch (Exception e) {
-                // Si falla, Swing usa su Look & Feel por defecto (Metal)
                 System.err.println("Look & Feel no disponible, usando Metal.");
             }
-
-            MainWindow window = new MainWindow(component);
-            window.setVisible(true);
+            new MainWindow(contexts).setVisible(true);
         });
+    }
+
+    private static void register(Map<String, EntityDescriptor> descriptors,
+                                 String alias, EntityDescriptor descriptor) {
+        descriptors.put(alias, descriptor);
+        descriptors.put(descriptor.getClass().getName(), descriptor);
     }
 }

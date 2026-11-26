@@ -1,107 +1,152 @@
-# DB Component 
+# DB Component
 
-Proyecto académico desarrollado para la materia de **Programación Visual** 
+Proyecto académico de **Programación Visual**. Un componente de acceso a datos
+**general**: no conoce tablas, entidades ni gestores concretos. Cada base de
+datos tiene su **propio dominio** y la interfaz se genera desde metadatos.
 
-## Estructura del proyecto
+## Idea central
+
+```
+perfil de configuración  ──►  EntityDescriptor  ──►  entidad + formulario/tabla
+        (base de datos)          (dominio)              (componente + UI)
+```
+
+No existe un "componente de estudiantes". Existe un componente que, al que le
+enchufas un descriptor, trabaja con estudiantes, mascotas o cualquier otra
+entidad. PostgreSQL y SQLite son independientes: el primero puede usar
+`StudentMapping` y el segundo `PetMapping`, sin que uno sepa del otro.
+
+## Estructura
 
 ```
 DBComponent/
-├── src/
-│   ├── main/
-│   │   ├── java/com/dbcomponent/
-│   │   │   ├── database/DatabaseConnection.java  ← Conexión JDBC
-│   │   │   ├── component/DBComponent.java         ← Componente CRUD
-│   │   │   ├── model/Student.java                 ← Modelo de datos
-│   │   │   ├── ui/MainWindow.java                 ← Interfaz Swing
-│   │   │   └── App.java                           ← Punto de entrada
-│   │   └── resources/
-│   │       └── config.properties                  ← Configuración (editar)
-│   └── test/
-├── database/
-│   └── schema.sql                                 ← Script SQL
-├── pom.xml
-└── README.md
+├── src/main/java/com/dbcomponent/
+│   ├── core/                       ← librería reutilizable (cero referencias a Student)
+│   │   ├── ConnectionProvider, ConfigConnectionProvider
+│   │   ├── Dialect, SqliteDialect, PostgresDialect, DialectResolver
+│   │   ├── EntityMapping, ColumnMapping, Keys
+│   │   ├── SqlGenerator, Repository, JdbcRepository
+│   │   ├── DataContext, DataContextProvider, DescriptorContext
+│   │   ├── ConfiguredDataContextProvider, ConfigLoader
+│   │   └── DataAccessException, DuplicateKeyException
+│   ├── record/                     ← contrato entre servicios y UI
+│   │   ├── EntityDescriptor        ← SPI: enchufa un dominio nuevo
+│   │   ├── RecordService, EntityRecordService
+│   │   └── RecordDefinition, FieldDefinition, RecordRow
+│   ├── component/DBComponent.java  ← fachada genérica DBComponent<T, K>
+│   ├── demo/
+│   │   ├── StudentMapping.java     ← descriptor de estudiantes (Postgres)
+│   │   └── pets/Pet.java, PetMapping.java  ← descriptor de mascotas (SQLite)
+│   ├── ui/MainWindow.java          ← Swing construido desde RecordDefinition
+│   └── App.java                    ← composition root: registra descriptores
+├── src/main/resources/
+│   ├── config.properties          ← configuración real (ignorada por Git)
+│   └── config.properties.example  ← ejemplo con dos dominios
+├── database/                       ← scripts SQL del dominio de estudiantes
+└── src/test/java/                  ← tests JUnit 5 con SQLite en memoria
 ```
 
----
+## 1. Configurar cada base con su dominio
 
-### 1. Configurar PostgreSQL
-
-```sql
--- Conectarse como superusuario
-psql -U postgres
-
--- Crear la base de datos
-CREATE DATABASE dbcomponent_db;
-
--- Salir
-\q
-```
-
-```bash
--- Ejecutar el script SQL
-psql -U postgres -d dbcomponent_db -f database/schema.sql
-```
-
-### 2. Configurar la conexión
-
-Edita el archivo `src/main/resources/config.properties`:
+Copia `config.properties.example` como `src/main/resources/config.properties`:
 
 ```properties
-db.url=jdbc:postgresql://localhost:5432/dbcomponent_db
-db.user=postgres
-db.password=TU_CONTRASEÑA_AQUI
-db.loginTimeout=10
+db.active=postgres
+
+# PostgreSQL → estudiantes
+db.profiles.postgres.url=jdbc:postgresql://localhost:5432/dbcomponent_db
+db.profiles.postgres.user=postgres
+db.profiles.postgres.password=TU_CONTRASEÑA_AQUI
+db.profiles.postgres.entity=com.dbcomponent.demo.StudentMapping
+db.profiles.postgres.driver=org.postgresql.Driver
+
+# SQLite → mascotas
+db.profiles.sqlite.url=jdbc:sqlite:./dbcomponent_demo.db
+db.profiles.sqlite.entity=com.dbcomponent.demo.pets.PetMapping
+db.profiles.sqlite.createSchema=true
 ```
 
-> **Importante:** No subas `config.properties` con tu contraseña real a GitHub. Ya está incluido en `.gitignore`.
+- `db.profiles.<nombre>.entity` admite un nombre *fully-qualified* o un alias
+  registrado en `App` (`students`, `pets`). No hay que tocar la librería.
+- `createSchema=true` genera el DDL desde el `EntityMapping` del descriptor,
+  adaptado al motor (`SERIAL`/`AUTOINCREMENT`). **No hay script SQL para
+  mascotas**: el esquema sale de los metadatos.
+- Se acepta también la configuración plana original (`db.url`, `db.user`, ...);
+  se registra como perfil `postgres` y también necesita su `entity`.
+- `db.profiles.<nombre>.driver` fuerza `Class.forName` del driver. Es
+  recomendable en el JAR fusionado, porque `assembly` no conserva el
+  `META-INF/services/java.sql.Driver` de todos los drivers; de todos modos
+  `ConfigConnectionProvider` intenta registrar los drivers conocidos del
+  classpath cuando `DriverManager` no encuentra ninguno.
+- El perfil activo se puede cambiar con `-Ddb.active=sqlite` o pasando el
+  perfil como argumento: `java -jar ... sqlite`.
 
-### 3. Compilar el proyecto
-
-Desde la raíz del proyecto, en una terminal **cmd.exe** (no PowerShell):
+## 2. Compilar, probar y ejecutar
 
 ```cmd
+mvnw.cmd clean test
 mvnw.cmd clean package
+java -jar target/db-component-1.0.0-jar-with-dependencies.jar sqlite
 ```
 
-Esto genera el archivo `target/db-component-1.0.0-jar-with-dependencies.jar`.
+Los tests usan SQLite en memoria: **no necesitan PostgreSQL instalado**.
+`ContextIndependenceTest` comprueba que dos contextos con dominios distintos
+no comparten esquema ni datos.
 
-### 4. Ejecutar la aplicación
+## 3. Añadir un dominio nuevo (sin tocar el componente ni la UI)
 
-```cmd
-java -jar target/db-component-1.0.0-jar-with-dependencies.jar
+Implementa `EntityDescriptor` con dos cosas: el mapeo JDBC y la descripción
+que consume la interfaz.
+
+```java
+public final class PersonMapping implements EntityDescriptor {
+    @Override
+    public EntityMapping<Person> entityMapping() {
+        return EntityMapping.of("personas", Person::new, List.of(
+            ColumnMapping.column("id", Types.INTEGER, Person::getId,
+                (p, v) -> p.setId(Keys.asInt(v))).primaryKey().build(),
+            ColumnMapping.column("nombre", Types.VARCHAR, Person::getNombre,
+                (p, v) -> p.setNombre(Keys.asString(v)))
+                .size(100).notNull().build()
+        ));
+    }
+
+    @Override
+    public RecordDefinition recordDefinition() {
+        return new RecordDefinition("Persona", "Personas", List.of(
+            FieldDefinition.key("id", "ID").build(),
+            FieldDefinition.text("nombre", "Nombre *", 100).required().build()
+        ));
+    }
+}
 ```
 
----
+Después declara la clase en el perfil que quieras:
 
-## Funcionalidades del DB Component
+```properties
+db.profiles.otra_base.url=jdbc:sqlite:./otra.db
+db.profiles.otra_base.entity=com.miapp.PersonMapping
+db.profiles.otra_base.createSchema=true
+```
 
-| Método | Descripción |
-|---|---|
-| `connect()` | Establece la conexión con PostgreSQL |
-| `disconnect()` | Cierra la conexión de forma segura |
-| `isConnected()` | Verifica si hay conexión activa |
-| `insert(Student)` | Inserta un estudiante y retorna el objeto con su ID |
-| `findAll()` | Retorna lista de todos los estudiantes |
-| `findById(int)` | Busca un estudiante por su ID |
-| `update(Student)` | Actualiza los datos de un estudiante |
-| `delete(int)` | Elimina un estudiante por su ID |
-| `count()` | Retorna el número total de estudiantes |
+La UI construye sola los campos, las columnas, los títulos y los mensajes desde
+`RecordDefinition`. Al cambiar de origen en el combo cambia **todo el dominio**,
+no sólo la conexión.
 
----
+## API del componente
 
-## Funcionalidades de la interfaz gráfica
+`DBComponent<T, K>` expone `insert`, `findAll`, `findById`, `update`, `delete`,
+`count`, `createTableSql`, `createTable`, `connect`, `disconnect`,
+`isConnected` y `getConnectionInfo`. `K` es genérico (`Object` admite `int`,
+`long`, `UUID`, `String`, ...). Internamente delega en `JdbcRepository`, que es
+el único que genera SQL, siempre a través de un `Dialect`.
 
-- **Registrar** estudiantes con validación de campos obligatorios.
-- **Visualizar** todos los estudiantes en una tabla.
-- **Seleccionar** un estudiante haciendo clic en la tabla para cargar sus datos.
-- **Actualizar** la información de un estudiante seleccionado.
-- **Eliminar** un estudiante con confirmación previa.
-- **Limpiar** el formulario para nuevo ingreso.
-- **Recargar** la tabla manualmente.
-- **Indicador** de estado de conexión en el encabezado.
-- **Mensajes** de éxito, advertencia y error en diálogos.
+- **Motor**: se detecta por `DatabaseMetaData` o se fija con
+  `db.profiles.<nombre>.dialect`.
+- **Errores**: `DuplicateKeyException` se decide por `SQLState`/`errorCode`,
+  no comparando textos de mensajes.
+- **Capa legacy**: `ConnectionProviderRegistry` y `DatabaseConnection`
+  siguen disponibles como adaptadores, pero no son el eje del diseño.
 
----
-
-
+> **Seguridad:** no distribuyas el JAR con `config.properties` real: el
+> `jar-with-dependencies` incluye los recursos compilados con credenciales.

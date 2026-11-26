@@ -1,10 +1,44 @@
 # =============================================================
-#  DB Component - Archivo de ejemplo de configuración
-#  Copia este archivo como 'config.properties' y completa
-#  los valores con tu configuración real de PostgreSQL.
+#  DB Component - Ejemplo de configuración multi-dominio
+#  Copia este archivo como 'config.properties' y completa los valores.
+#  Cada 'db.profiles.<nombre>.*' define un origen de datos INDEPENDIENTE.
+#  Cada perfil elige su propio dominio con 'entity'.
 # =============================================================
 
-db.url=jdbc:postgresql://localhost:5432/dbcomponent_db
-db.user=postgres
-db.password=TU_CONTRASEÑA_AQUI
-db.loginTimeout=10
+# Perfil que se usa al arrancar (se puede cambiar con: java -jar ... sqlite)
+db.active=postgres
+
+# --------------------- PostgreSQL: estudiantes ----------------
+db.profiles.postgres.url=jdbc:postgresql://localhost:5432/dbcomponent_db
+db.profiles.postgres.user=postgres
+db.profiles.postgres.password=TU_CONTRASEÑA_AQUI
+db.profiles.postgres.loginTimeout=10
+# Descriptor de entidad: nombre fully-qualified o alias registrado en App.
+db.profiles.postgres.entity=com.dbcomponent.demo.StudentMapping
+# Si la tabla no existe, créala desde los metadatos (sin script SQL).
+# db.profiles.postgres.createSchema=true
+db.profiles.postgres.dialect=postgresql
+# Necesario en el JAR fusionado (assembly no conserva java.sql.Driver):
+db.profiles.postgres.driver=org.postgresql.Driver
+
+# ---------------------- SQLite: mascotas ----------------------
+# No necesita usuario ni contraseña. Se crea el archivo si no existe.
+db.profiles.sqlite.url=jdbc:sqlite:./dbcomponent_demo.db
+db.profiles.sqlite.entity=com.dbcomponent.demo.pets.PetMapping
+db.profiles.sqlite.createSchema=true
+# db.profiles.sqlite.dialect=sqlite         # opcional; se detecta automáticamente
+
+# En memoria, para pruebas rápidas:
+# db.profiles.sqlite_mem.url=jdbc:sqlite::memory:
+# db.profiles.sqlite_mem.entity=pets
+# db.profiles.sqlite_mem.createSchema=true
+
+# ---------------------------------------------------------------
+# Compatibilidad con la configuración original (claves planas):
+# La clave db.url se registra automáticamente como perfil 'postgres'.
+# db.url=jdbc:postgresql://localhost:5432/dbcomponent_db
+# db.user=postgres
+# db.password=TU_CONTRASEÑA_AQUI
+# db.loginTimeout=10
+# db.entity=students
+# Nota: el perfil sigue necesitando su 'entity' (alias o clase).
