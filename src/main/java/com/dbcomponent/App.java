@@ -15,6 +15,8 @@ import java.util.Map;
  * Punto de entrada: registra dominios y deja que la configuración decida
  * cuál se usa en cada base de datos.
  */
+
+// Adaptar a consumir archivo .JSON en el que vendran las querys de cada BDD en especifico 
 public class App {
 
     public static void main(String[] args) {
