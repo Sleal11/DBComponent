@@ -5,6 +5,7 @@ import com.dbcomponent.record.EntityDescriptor;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
@@ -31,10 +32,7 @@ public final class ConfiguredDataContextProvider implements DataContextProvider 
             }
             String dialect = ConfigProfiles.value(props, name, "dialect", "db.dialect");
             String entityKey = ConfigProfiles.value(props, name, "entity", "db.entity");
-            if (ConfigProfiles.isBlank(entityKey)) {
-                throw new IllegalStateException(
-                    "El perfil '" + name + "' no declara 'db.profiles." + name + ".entity'");
-            }
+            String table = ConfigProfiles.value(props, name, "table", "db.table");
             boolean createSchema = Boolean.parseBoolean(
                 ConfigProfiles.value(props, name, "createSchema", "db.createSchema", "false"));
 
@@ -47,8 +45,9 @@ public final class ConfiguredDataContextProvider implements DataContextProvider 
                 ConfigProfiles.value(props, name, "driver", "db.driver"),
                 dialect);
 
-            contexts.put(name, new DescriptorContext(
-                name, provider, dialect, resolveDescriptor(entityKey, descriptors), createSchema));
+            EntityDescriptor descriptor = resolveDescriptor(
+                name, provider, entityKey, table, props, descriptors);
+            contexts.put(name, new DescriptorContext(name, provider, dialect, descriptor, createSchema));
         }
 
         this.activeName = ConfigProfiles.activeName(props, contexts, activeOverride);
@@ -100,21 +99,59 @@ public final class ConfiguredDataContextProvider implements DataContextProvider 
         }
     }
 
-    private static EntityDescriptor resolveDescriptor(String key,
+    private static EntityDescriptor resolveDescriptor(String profileName,
+                                                      ConfigConnectionProvider provider,
+                                                      String entityKey,
+                                                      String table,
+                                                      Properties props,
                                                       Map<String, EntityDescriptor> descriptors) {
-        EntityDescriptor registered = descriptors.get(key);
+        boolean metadataMarker = isMetadataMarker(entityKey);
+        if (!ConfigProfiles.isBlank(table) || metadataMarker) {
+            String actualTable = ConfigProfiles.isBlank(table)
+                ? (metadataMarker ? profileName : null)
+                : table.trim();
+            if (ConfigProfiles.isBlank(actualTable)) {
+                throw new IllegalStateException(
+                    "El perfil '" + profileName + "' usa introspección pero no declara 'table'");
+            }
+            return new MapEntityDescriptor(
+                provider,
+                actualTable,
+                ConfigProfiles.value(props, profileName, "schema", "db.schema"),
+                ConfigProfiles.value(props, profileName, "entityName", "db.entityName"),
+                ConfigProfiles.value(props, profileName, "entityPlural", "db.entityPlural"));
+        }
+
+        if (ConfigProfiles.isBlank(entityKey)) {
+            throw new IllegalStateException(
+                "El perfil '" + profileName + "' no declara 'db.profiles." + profileName + ".entity'");
+        }
+
+        EntityDescriptor registered = descriptors.get(entityKey);
         if (registered != null) {
             return registered;
         }
         try {
-            Object instance = Class.forName(key).getDeclaredConstructor().newInstance();
+            Object instance = Class.forName(entityKey).getDeclaredConstructor().newInstance();
             if (instance instanceof EntityDescriptor descriptor) {
                 return descriptor;
             }
             throw new IllegalStateException(
-                "La clase '" + key + "' no implementa EntityDescriptor");
+                "La clase '" + entityKey + "' no implementa EntityDescriptor");
         } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("No se pudo cargar el descriptor '" + key + "'", e);
+            throw new IllegalStateException("No se pudo cargar el descriptor '" + entityKey + "'", e);
         }
+    }
+
+    private static boolean isMetadataMarker(String key) {
+        if (ConfigProfiles.isBlank(key)) {
+            return false;
+        }
+        String normalized = key.trim().toLowerCase(Locale.ROOT);
+        return normalized.equals("metadata")
+            || normalized.equals("introspect")
+            || normalized.equals("jdbc")
+            || normalized.equals("map")
+            || normalized.equals(MapEntityDescriptor.class.getName().toLowerCase(Locale.ROOT));
     }
 }

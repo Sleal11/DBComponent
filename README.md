@@ -26,6 +26,7 @@ DBComponent/
 │   │   ├── ConnectionProviderRegistry  ← adaptador legacy (usa ConfigProfiles)
 │   │   ├── Dialect, SqliteDialect, PostgresDialect, DialectResolver
 │   │   ├── EntityMapping, ColumnMapping, Keys
+│   │   ├── SchemaIntrospector, MapEntityDescriptor  ← tablas existentes genéricas
 │   │   ├── SqlGenerator, Repository, JdbcRepository
 │   │   ├── DataContext, DataContextProvider, DescriptorContext
 │   │   ├── ConfiguredDataContextProvider, ConfigLoader
@@ -47,7 +48,7 @@ DBComponent/
 │   ├── config.properties          ← configuración real (ignorada por Git)
 │   └── config.properties.example  ← ejemplo con dos dominios
 ├── database/                       ← scripts SQL equivalentes al DDL generado
-└── src/test/java/                  ← tests JUnit 5 con SQLite en memoria
+└── src/test/java/                  ← tests JUnit 5 con SQLite en memoria/archivo temporal
 ```
 
 ## 1. Configurar cada base con su dominio
@@ -90,18 +91,49 @@ db.profiles.sqlite.createSchema=true
 - El perfil activo se puede cambiar con `-Ddb.active=sqlite` o pasando el
   perfil como argumento: `java -jar ... sqlite`.
 
-## 2. Compilar, probar y ejecutar
+### Tablas existentes sin clase mapping
 
-```cmd
-mvnw.cmd clean test
-mvnw.cmd clean package
-java -jar target/db-component-1.0.0-jar-with-dependencies.jar sqlite
+Para trabajar con una tabla que ya existe (por ejemplo `items` en `app.db`)
+no hace falta escribir `ItemMapping`. Basta con declarar la tabla; los metadatos
+se leen de forma perezosa al abrir el contexto y la fila se representa como
+`Map<String, Object>`:
+
+```properties
+db.profiles.items.url=jdbc:sqlite:./app.db
+db.profiles.items.table=items
+# entity=metadata es opcional si ya está table=...
+db.profiles.items.entity=metadata
+db.profiles.items.entityName=Item
+db.profiles.items.entityPlural=Items
+# db.profiles.items.schema=public      # sólo si el motor lo necesita
+db.profiles.items.createSchema=false
 ```
 
-Los tests usan SQLite en memoria: **no necesitan PostgreSQL instalado**.
-`ContextIndependenceTest` comprueba que dos contextos con dominios distintos
-no comparten esquema ni datos, y `MainWindowControllerTest` valida que el
-controlador hace CRUD y cambia de dominio sin depender de Swing.
+`SchemaIntrospector` usa `DatabaseMetaData` para obtener columnas, tipos JDBC,
+tamaño, nulabilidad, unicidad, clave primaria y auto-generación.
+`MapEntityDescriptor` convierte eso en `EntityMapping<Map<String, Object>>` y en
+un `RecordDefinition`, por lo que la UI se genera igual que con los ejemplos.
+
+Limitaciones actuales: se admite **una sola columna de clave primaria**; si la
+tabla no tiene clave o tiene clave compuesta, el contexto falla con un mensaje
+claro. La PK auto-generada no aparece en el formulario; la PK manual sí, para
+que el usuario pueda introducirla. No se crea ni modifica el esquema de una
+tabla existente salvo que `createSchema=true`.
+
+## 2. Compilar, probar y ejecutar
+
+```powershell
+Remove-Item -Recurse -Force .\target -ErrorAction SilentlyContinue
+cmd.exe /c mvnw.cmd -B package
+java -jar target\db-component-1.0.0-jar-with-dependencies.jar sqlite
+```
+
+Los tests usan SQLite en memoria o en un archivo temporal: **no necesitan
+PostgreSQL instalado**. `ContextIndependenceTest` comprueba que dos contextos
+con dominios distintos no comparten esquema ni datos; `MainWindowControllerTest`
+valida que el controlador hace CRUD y cambia de dominio sin depender de Swing;
+y `MetadataTableTest` verifica el CRUD sobre tablas existentes sin clase mapping
+por tabla, incluida una clave primaria manual.
 
 ## 3. Arquitectura de la vista
 

@@ -26,6 +26,11 @@ public final class FieldValidator {
         return value -> value.chars().allMatch(Character::isDigit);
     }
 
+    /** Regla genérica de número decimal, con signo opcional. */
+    public static Predicate<String> number() {
+        return value -> value.matches("-?\\d+(\\.\\d+)?");
+    }
+
     /** Devuelve un mensaje de error o {@code null} si el valor es válido. */
     public static String validate(FieldDefinition field, String value) {
         if (field.required() && (value == null || value.isBlank())) {

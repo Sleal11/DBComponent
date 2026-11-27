@@ -33,6 +33,16 @@ db.profiles.sqlite.createSchema=true
 # db.profiles.sqlite_mem.entity=pets
 # db.profiles.sqlite_mem.createSchema=true
 
+# ------------------ Tabla existente: sin clase mapping -----------
+# La tabla ya existe en app.db; no hay ItemMapping ni script nuevo.
+# Con 'table' no hace falta declarar 'entity' (se usa introspección JDBC).
+# db.profiles.items.url=jdbc:sqlite:./app.db
+# db.profiles.items.table=items
+# db.profiles.items.entity=metadata        # opcional si ya está 'table'
+# db.profiles.items.entityName=Item        # opcional; se deriva de 'items'
+# db.profiles.items.entityPlural=Items     # opcional; se deriva de 'items'
+# db.profiles.items.createSchema=false
+
 # ---------------------------------------------------------------
 # Compatibilidad con la configuración original (claves planas):
 # La clave db.url se registra automáticamente como perfil 'postgres'.
