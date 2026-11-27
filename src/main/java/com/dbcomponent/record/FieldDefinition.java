@@ -66,15 +66,20 @@ public final class FieldDefinition {
         return maxLength;
     }
 
-    /** Devuelve un mensaje de error o {@code null} si el valor es válido. */
+    public Predicate<String> validator() {
+        return validator;
+    }
+
+    public String validationMessage() {
+        return validationMessage;
+    }
+
+    /**
+     * Compatibilidad: la lógica de validación vive en {@link FieldValidator},
+     * separada de la definición visual del campo.
+     */
     public String validate(String value) {
-        if (required && (value == null || value.isBlank())) {
-            return "El campo '" + label + "' es obligatorio.";
-        }
-        if (validator != null && value != null && !validator.test(value)) {
-            return validationMessage;
-        }
-        return null;
+        return FieldValidator.validate(this, value);
     }
 
     public static final class Builder {

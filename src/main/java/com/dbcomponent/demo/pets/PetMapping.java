@@ -5,6 +5,7 @@ import com.dbcomponent.core.EntityMapping;
 import com.dbcomponent.core.Keys;
 import com.dbcomponent.record.EntityDescriptor;
 import com.dbcomponent.record.FieldDefinition;
+import com.dbcomponent.record.FieldValidator;
 import com.dbcomponent.record.RecordDefinition;
 
 import java.sql.Types;
@@ -52,7 +53,7 @@ public final class PetMapping implements EntityDescriptor {
             FieldDefinition.text("name", "Nombre *", 80).required().build(),
             FieldDefinition.text("species", "Especie *", 50).required().build(),
             FieldDefinition.text("age", "Edad *", 3).required()
-                .validator(value -> value.chars().allMatch(Character::isDigit),
+                .validator(FieldValidator.integer(),
                     "La edad debe ser un número entero.")
                 .build(),
             FieldDefinition.text("owner", "Dueño", 100).build()

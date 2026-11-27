@@ -1,27 +1,20 @@
 package com.dbcomponent.ui;
 
 import com.dbcomponent.core.DataAccessException;
-import com.dbcomponent.core.DataContext;
-import com.dbcomponent.core.DataContextProvider;
 import com.dbcomponent.core.DuplicateKeyException;
 import com.dbcomponent.record.FieldDefinition;
 import com.dbcomponent.record.RecordDefinition;
 import com.dbcomponent.record.RecordRow;
-import com.dbcomponent.record.RecordService;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
+import javax.swing.plaf.basic.BasicButtonUI;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Interfaz genérica: construye formulario, tabla y títulos a partir de un
- * {@link RecordDefinition}. No conoce entidades, tablas ni SQL. Al cambiar de
- * contexto cambia también el dominio completo, no sólo la conexión.
- */
 public class MainWindow extends JFrame {
 
     // =========================================================================
@@ -49,13 +42,10 @@ public class MainWindow extends JFrame {
     private static final Font FONT_STATUS = new Font("Segoe UI", Font.BOLD, 12);
 
     // =========================================================================
-    //  DEPENDENCIAS (siempre interfaces)
+    //  DEPENDENCIAS
     // =========================================================================
-    private final DataContextProvider contexts;
-    private DataContext context;
-    private RecordService service;
+    private final MainWindowController controller;
     private RecordDefinition definition;
-    private String currentProfile;
 
     // =========================================================================
     //  COMPONENTES VISUALES
@@ -68,7 +58,7 @@ public class MainWindow extends JFrame {
     private JLabel labelConnectionStatus;
     private JLabel labelTitle;
     private JLabel labelTableTitle;
-    private JComboBox<String> profileCombo;
+    private JComboBox<String> contextCombo;
 
     private JButton btnInsert;
     private JButton btnUpdate;
@@ -80,15 +70,9 @@ public class MainWindow extends JFrame {
     //  CONSTRUCTOR
     // =========================================================================
 
-    public MainWindow(DataContextProvider contexts) {
-        this.contexts = contexts;
-        this.currentProfile = contexts.activeName();
-        if (this.currentProfile == null) {
-            throw new IllegalStateException("El catálogo de contextos está vacío");
-        }
-        this.context = contexts.get(this.currentProfile);
-        this.service = context.service();
-        this.definition = service.definition();
+    public MainWindow(MainWindowController controller) {
+        this.controller = controller;
+        this.definition = controller.definition();
 
         buildUI();
         rebuildCenter();
@@ -139,13 +123,13 @@ public class MainWindow extends JFrame {
         originLabel.setFont(FONT_STATUS);
         originLabel.setForeground(COLOR_HEADER_FG);
 
-        profileCombo = new JComboBox<>(contexts.names().toArray(new String[0]));
-        profileCombo.setSelectedItem(currentProfile);
-        profileCombo.setFont(FONT_STATUS);
-        profileCombo.setBackground(Color.WHITE);
-        profileCombo.addActionListener(e -> {
+        contextCombo = new JComboBox<>(controller.contextNames().toArray(new String[0]));
+        contextCombo.setSelectedItem(controller.activeName());
+        contextCombo.setFont(FONT_STATUS);
+        contextCombo.setBackground(Color.WHITE);
+        contextCombo.addActionListener(e -> {
             if (table != null) {
-                switchProfile((String) profileCombo.getSelectedItem());
+                switchContext((String) contextCombo.getSelectedItem());
             }
         });
 
@@ -154,7 +138,7 @@ public class MainWindow extends JFrame {
         labelConnectionStatus.setForeground(COLOR_HEADER_FG);
 
         right.add(originLabel);
-        right.add(profileCombo);
+        right.add(contextCombo);
         right.add(labelConnectionStatus);
 
         header.add(labelTitle, BorderLayout.WEST);
@@ -348,23 +332,26 @@ public class MainWindow extends JFrame {
 
     private JButton createButton(String text, Color bgColor) {
         JButton button = new JButton(text);
+        button.setUI(new BasicButtonUI());
         button.setFont(FONT_BTN);
         button.setBackground(bgColor);
         button.setForeground(Color.WHITE);
         button.setBorder(new EmptyBorder(8, 12, 8, 12));
+        button.setBorderPainted(false);
         button.setFocusPainted(false);
         button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         button.setOpaque(true);
+        button.setContentAreaFilled(true);
         return button;
     }
 
     // =========================================================================
-    //  LÓGICA DE EVENTOS
+    //  DELEGACIÓN DE ACCIONES (la vista sólo renderiza y muestra mensajes)
     // =========================================================================
 
     private void loadRows() {
         try {
-            List<RecordRow> rows = service.findAll();
+            List<RecordRow> rows = controller.rows();
             List<FieldDefinition> visible = definition.tableFields();
             tableModel.setRowCount(0);
 
@@ -382,18 +369,16 @@ public class MainWindow extends JFrame {
     }
 
     private void insertRow() {
-        Map<String, Object> values = buildValuesFromForm();
-        if (values == null) {
-            return;
-        }
         try {
-            RecordRow created = service.insert(values);
+            Map<String, Object> values = controller.validated(buildValuesFromForm());
+            RecordRow created = controller.insert(values);
             showSuccess(definition.entityName() + " registrado correctamente con ID: " + created.id());
             clearForm();
             loadRows();
+        } catch (MainWindowController.ValidationException e) {
+            showWarning(e.getMessage());
         } catch (DuplicateKeyException e) {
-            showError("Datos duplicados",
-                "El valor ingresado ya existe en la base de datos.");
+            showError("Datos duplicados", "El valor ingresado ya existe en la base de datos.");
         } catch (DataAccessException e) {
             showError("Error al registrar", e.getMessage());
         }
@@ -402,10 +387,6 @@ public class MainWindow extends JFrame {
     private void updateRow() {
         if (selectedId == null) {
             showWarning("Selecciona un registro en la tabla primero.");
-            return;
-        }
-        Map<String, Object> values = buildValuesFromForm();
-        if (values == null) {
             return;
         }
 
@@ -417,13 +398,16 @@ public class MainWindow extends JFrame {
         }
 
         try {
-            if (service.update(selectedId, values)) {
+            Map<String, Object> values = controller.validated(buildValuesFromForm());
+            if (controller.update(selectedId, values)) {
                 showSuccess(definition.entityName() + " actualizado correctamente.");
                 clearForm();
                 loadRows();
             } else {
                 showWarning("No se encontró el registro para actualizar.");
             }
+        } catch (MainWindowController.ValidationException e) {
+            showWarning(e.getMessage());
         } catch (DuplicateKeyException e) {
             showError("Datos duplicados", "El valor ingresado ya existe en la base de datos.");
         } catch (DataAccessException e) {
@@ -450,7 +434,7 @@ public class MainWindow extends JFrame {
         }
 
         try {
-            if (service.delete(selectedId)) {
+            if (controller.delete(selectedId)) {
                 showSuccess(definition.entityName() + " eliminado correctamente.");
                 clearForm();
                 loadRows();
@@ -494,52 +478,31 @@ public class MainWindow extends JFrame {
         btnDelete.setEnabled(false);
     }
 
+    /** Sólo lee el formulario; la validación es responsabilidad del controlador. */
     private Map<String, Object> buildValuesFromForm() {
         Map<String, Object> values = new LinkedHashMap<>();
         for (FieldDefinition field : definition.editableFields()) {
             JTextField textField = fields.get(field.property());
-            String text = textField == null ? "" : textField.getText().trim();
-            String error = field.validate(text);
-            if (error != null) {
-                showWarning(error);
-                return null;
-            }
-            values.put(field.property(), text);
+            values.put(field.property(), textField == null ? "" : textField.getText());
         }
         return values;
     }
 
-    /** Cambia de base de datos Y de entidad: servicio, definición, campos y tabla. */
-    private void switchProfile(String profile) {
-        if (profile == null || profile.equals(currentProfile)) {
+    /** Cambia de base de datos y de dominio delegando en el controlador. */
+    private void switchContext(String name) {
+        if (name == null || name.equals(controller.activeName())) {
             return;
         }
-        DataContext candidate = null;
         try {
-            candidate = contexts.get(profile);
-            candidate.open();
-            RecordService nextService = candidate.service();
-            service.close();
-
-            context = candidate;
-            service = nextService;
-            currentProfile = profile;
-            definition = service.definition();
-
+            controller.switchContext(name);
+            definition = controller.definition();
             rebuildCenter();
             updateTitles();
             updateConnectionStatus();
             loadRows();
         } catch (RuntimeException e) {
-            if (candidate != null && candidate != context) {
-                try {
-                    candidate.close();
-                } catch (RuntimeException ignored) {
-                    // Se conserva el error original del cambio de contexto.
-                }
-            }
             showError("No se pudo cambiar de origen", e.getMessage());
-            profileCombo.setSelectedItem(currentProfile);
+            contextCombo.setSelectedItem(controller.activeName());
         }
     }
 
@@ -551,7 +514,7 @@ public class MainWindow extends JFrame {
     }
 
     private void updateConnectionStatus() {
-        if (service.isConnected()) {
+        if (controller.isConnected()) {
             labelConnectionStatus.setText("● Conectado");
             labelConnectionStatus.setForeground(STATUS_OK);
         } else {
@@ -562,7 +525,7 @@ public class MainWindow extends JFrame {
 
     private void disconnectSafely() {
         try {
-            contexts.close();
+            controller.close();
         } catch (RuntimeException e) {
             System.err.println("Error al cerrar los contextos: " + e.getMessage());
         }

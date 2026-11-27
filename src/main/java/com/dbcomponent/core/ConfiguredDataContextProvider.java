@@ -8,9 +8,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
-import java.util.TreeSet;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * Lee los perfiles de configuración y empareja cada uno con su descriptor.
@@ -20,60 +17,41 @@ import java.util.regex.Pattern;
  */
 public final class ConfiguredDataContextProvider implements DataContextProvider {
 
-    private static final Pattern PROFILE = Pattern.compile("^db\\.profiles\\.([^.]+)\\..+$");
-
     private final Map<String, DataContext> contexts = new LinkedHashMap<>();
     private final String activeName;
 
     public ConfiguredDataContextProvider(Properties props,
                                          Map<String, EntityDescriptor> descriptors,
                                          String activeOverride) {
-        Set<String> names = new TreeSet<>();
-        for (String key : props.stringPropertyNames()) {
-            Matcher matcher = PROFILE.matcher(key);
-            if (matcher.matches()) {
-                names.add(matcher.group(1));
-            }
-        }
-        if (!isBlank(props.getProperty("db.url"))) {
-            names.add("postgres");
-        }
-
+        Set<String> names = ConfigProfiles.names(props);
         for (String name : names) {
-            String prefix = "db.profiles." + name + ".";
-            String url = value(props, prefix, "url", "db.url");
-            if (isBlank(url)) {
+            String url = ConfigProfiles.value(props, name, "url", "db.url");
+            if (ConfigProfiles.isBlank(url)) {
                 continue;
             }
-            String dialect = value(props, prefix, "dialect", "db.dialect");
-            String entityKey = value(props, prefix, "entity", "db.entity");
-            if (isBlank(entityKey)) {
+            String dialect = ConfigProfiles.value(props, name, "dialect", "db.dialect");
+            String entityKey = ConfigProfiles.value(props, name, "entity", "db.entity");
+            if (ConfigProfiles.isBlank(entityKey)) {
                 throw new IllegalStateException(
                     "El perfil '" + name + "' no declara 'db.profiles." + name + ".entity'");
             }
             boolean createSchema = Boolean.parseBoolean(
-                value(props, prefix, "createSchema", "db.createSchema", "false"));
+                ConfigProfiles.value(props, name, "createSchema", "db.createSchema", "false"));
 
             ConfigConnectionProvider provider = new ConfigConnectionProvider(
                 url,
-                value(props, prefix, "user", "db.user"),
-                value(props, prefix, "password", "db.password"),
+                ConfigProfiles.value(props, name, "user", "db.user"),
+                ConfigProfiles.value(props, name, "password", "db.password"),
                 ConfigConnectionProvider.toInt(
-                    value(props, prefix, "loginTimeout", "db.loginTimeout", "10")),
-                value(props, prefix, "driver", "db.driver"),
+                    ConfigProfiles.value(props, name, "loginTimeout", "db.loginTimeout", "10")),
+                ConfigProfiles.value(props, name, "driver", "db.driver"),
                 dialect);
 
             contexts.put(name, new DescriptorContext(
                 name, provider, dialect, resolveDescriptor(entityKey, descriptors), createSchema));
         }
 
-        String active = !isBlank(activeOverride) ? activeOverride : props.getProperty("db.active");
-        if (isBlank(active) || !contexts.containsKey(active)) {
-            active = contexts.containsKey("postgres")
-                ? "postgres"
-                : contexts.keySet().stream().findFirst().orElse(null);
-        }
-        this.activeName = active;
+        this.activeName = ConfigProfiles.activeName(props, contexts, activeOverride);
     }
 
     public static ConfiguredDataContextProvider load(Map<String, EntityDescriptor> descriptors) {
@@ -138,23 +116,5 @@ public final class ConfiguredDataContextProvider implements DataContextProvider 
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("No se pudo cargar el descriptor '" + key + "'", e);
         }
-    }
-
-    private static String value(Properties props, String prefix, String key, String legacyKey) {
-        return value(props, prefix, key, legacyKey, null);
-    }
-
-    private static String value(Properties props, String prefix, String key,
-                                String legacyKey, String defaultValue) {
-        String specific = props.getProperty(prefix + key);
-        if (!isBlank(specific)) {
-            return specific;
-        }
-        String legacy = props.getProperty(legacyKey);
-        return !isBlank(legacy) ? legacy : defaultValue;
-    }
-
-    private static boolean isBlank(String value) {
-        return value == null || value.isBlank();
     }
 }

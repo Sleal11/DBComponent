@@ -6,6 +6,7 @@ import com.dbcomponent.core.Keys;
 import com.dbcomponent.model.Student;
 import com.dbcomponent.record.EntityDescriptor;
 import com.dbcomponent.record.FieldDefinition;
+import com.dbcomponent.record.FieldValidator;
 import com.dbcomponent.record.RecordDefinition;
 
 import java.sql.Types;
@@ -64,7 +65,7 @@ public final class StudentMapping implements EntityDescriptor {
             FieldDefinition.text("last_name", "Apellido *", 100).required().build(),
             FieldDefinition.text("id_card", "Cédula *", 20).required().build(),
             FieldDefinition.text("email", "Correo *", 150).required()
-                .validator(value -> value.contains("@"),
+                .validator(FieldValidator.email(),
                     "El correo electrónico no tiene un formato válido.")
                 .build(),
             FieldDefinition.text("career", "Carrera *", 150).required().build()

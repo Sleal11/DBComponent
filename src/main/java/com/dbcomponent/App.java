@@ -1,11 +1,11 @@
 package com.dbcomponent;
 
 import com.dbcomponent.core.ConfiguredDataContextProvider;
-import com.dbcomponent.core.DataContext;
 import com.dbcomponent.demo.StudentMapping;
 import com.dbcomponent.demo.pets.PetMapping;
 import com.dbcomponent.record.EntityDescriptor;
 import com.dbcomponent.ui.MainWindow;
+import com.dbcomponent.ui.MainWindowController;
 
 import javax.swing.*;
 import java.util.LinkedHashMap;
@@ -27,8 +27,16 @@ public class App {
         String activeOverride = args.length > 0 ? args[0] : null;
 
         ConfiguredDataContextProvider contexts;
+        MainWindowController controller;
         try {
             contexts = ConfiguredDataContextProvider.load(descriptors, activeOverride);
+            if (contexts.names().isEmpty()) {
+                JOptionPane.showMessageDialog(null,
+                    "No hay orígenes de datos configurados.\nRevisa config.properties.",
+                    "Error de configuración", JOptionPane.ERROR_MESSAGE);
+                return;
+            }
+            controller = new MainWindowController(contexts);
         } catch (RuntimeException e) {
             JOptionPane.showMessageDialog(null,
                 "No se pudo leer la configuración.\n\n" + e.getMessage(),
@@ -36,24 +44,15 @@ public class App {
             return;
         }
 
-        if (contexts.names().isEmpty()) {
-            JOptionPane.showMessageDialog(null,
-                "No hay orígenes de datos configurados.\nRevisa config.properties.",
-                "Error de configuración", JOptionPane.ERROR_MESSAGE);
-            return;
-        }
-
-        String active = contexts.activeName();
         try {
-            DataContext context = contexts.get(active);
-            context.open();
-            System.out.println("✅ Contexto activo: " + active
-                + " — " + context.provider().getDescription());
+            controller.openActive();
+            System.out.println("✅ Contexto activo: " + controller.activeName()
+                + " — " + controller.connectionInfo());
         } catch (RuntimeException e) {
             System.err.println("⚠️  " + e.getMessage());
             JOptionPane.showMessageDialog(null,
                 "No se pudo conectar con el origen activo.\n\n" +
-                "Perfil: " + active + "\n" +
+                "Perfil: " + controller.activeName() + "\n" +
                 "Detalle: " + e.getMessage() + "\n\n" +
                 "Puedes seleccionar otro origen en el combo de la ventana.",
                 "Error de conexión", JOptionPane.ERROR_MESSAGE);
@@ -65,7 +64,7 @@ public class App {
             } catch (Exception e) {
                 System.err.println("Look & Feel no disponible, usando Metal.");
             }
-            new MainWindow(contexts).setVisible(true);
+            new MainWindow(controller).setVisible(true);
         });
     }
 

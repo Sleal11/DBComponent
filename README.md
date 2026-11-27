@@ -7,8 +7,8 @@ datos tiene su **propio dominio** y la interfaz se genera desde metadatos.
 ## Idea central
 
 ```
-perfil de configuración  ──►  EntityDescriptor  ──►  entidad + formulario/tabla
-        (base de datos)          (dominio)              (componente + UI)
+config.properties ──► EntityDescriptor ──► DataContext ──► MainWindowController ──► MainWindow
+   (base de datos)       (dominio)        (conexión+servicio)   (acciones)            (Swing)
 ```
 
 No existe un "componente de estudiantes". Existe un componente que, al que le
@@ -22,7 +22,8 @@ entidad. PostgreSQL y SQLite son independientes: el primero puede usar
 DBComponent/
 ├── src/main/java/com/dbcomponent/
 │   ├── core/                       ← librería reutilizable (cero referencias a Student)
-│   │   ├── ConnectionProvider, ConfigConnectionProvider
+│   │   ├── ConnectionProvider, ConfigConnectionProvider, ConfigProfiles
+│   │   ├── ConnectionProviderRegistry  ← adaptador legacy (usa ConfigProfiles)
 │   │   ├── Dialect, SqliteDialect, PostgresDialect, DialectResolver
 │   │   ├── EntityMapping, ColumnMapping, Keys
 │   │   ├── SqlGenerator, Repository, JdbcRepository
@@ -32,17 +33,20 @@ DBComponent/
 │   ├── record/                     ← contrato entre servicios y UI
 │   │   ├── EntityDescriptor        ← SPI: enchufa un dominio nuevo
 │   │   ├── RecordService, EntityRecordService
-│   │   └── RecordDefinition, FieldDefinition, RecordRow
+│   │   ├── RecordDefinition, FieldDefinition, FieldValidator, RecordRow
 │   ├── component/DBComponent.java  ← fachada genérica DBComponent<T, K>
 │   ├── demo/
 │   │   ├── StudentMapping.java     ← descriptor de estudiantes (Postgres)
 │   │   └── pets/Pet.java, PetMapping.java  ← descriptor de mascotas (SQLite)
-│   ├── ui/MainWindow.java          ← Swing construido desde RecordDefinition
+│   ├── ui/
+│   │   ├── MainWindow.java         ← Swing: sólo renderiza y delega
+│   │   └── MainWindowController.java ← contexto, validación y CRUD (sin Swing)
+│   ├── database/DatabaseConnection.java ← adaptador legacy delgado
 │   └── App.java                    ← composition root: registra descriptores
 ├── src/main/resources/
 │   ├── config.properties          ← configuración real (ignorada por Git)
 │   └── config.properties.example  ← ejemplo con dos dominios
-├── database/                       ← scripts SQL del dominio de estudiantes
+├── database/                       ← scripts SQL equivalentes al DDL generado
 └── src/test/java/                  ← tests JUnit 5 con SQLite en memoria
 ```
 
@@ -70,9 +74,14 @@ db.profiles.sqlite.createSchema=true
   registrado en `App` (`students`, `pets`). No hay que tocar la librería.
 - `createSchema=true` genera el DDL desde el `EntityMapping` del descriptor,
   adaptado al motor (`SERIAL`/`AUTOINCREMENT`). **No hay script SQL para
-  mascotas**: el esquema sale de los metadatos.
+  mascotas**: el esquema sale de los metadatos. Los scripts de `database/`
+  equivalen al DDL generado para estudiantes, para quien prefiera aplicarlos
+  a mano.
 - Se acepta también la configuración plana original (`db.url`, `db.user`, ...);
   se registra como perfil `postgres` y también necesita su `entity`.
+- `ConfigProfiles` concentra el descubrimiento de perfiles, la herencia de
+  valores y la elección del activo. Lo usan tanto `ConfiguredDataContextProvider`
+  como el adaptador `ConnectionProviderRegistry`, para no duplicar reglas.
 - `db.profiles.<nombre>.driver` fuerza `Class.forName` del driver. Es
   recomendable en el JAR fusionado, porque `assembly` no conserva el
   `META-INF/services/java.sql.Driver` de todos los drivers; de todos modos
@@ -91,9 +100,25 @@ java -jar target/db-component-1.0.0-jar-with-dependencies.jar sqlite
 
 Los tests usan SQLite en memoria: **no necesitan PostgreSQL instalado**.
 `ContextIndependenceTest` comprueba que dos contextos con dominios distintos
-no comparten esquema ni datos.
+no comparten esquema ni datos, y `MainWindowControllerTest` valida que el
+controlador hace CRUD y cambia de dominio sin depender de Swing.
 
-## 3. Añadir un dominio nuevo (sin tocar el componente ni la UI)
+## 3. Arquitectura de la vista
+
+`MainWindow` no contiene lógica de acceso a datos: construye los componentes y
+delega cada acción en `MainWindowController`. El controlador:
+
+- elige el contexto activo y cambia de dominio con `switchContext`;
+- valida los valores del formulario con `FieldValidator`;
+- ejecuta `insert`/`update`/`delete` a través de `RecordService`;
+- cierra los contextos al terminar.
+
+Las reglas de validación están en `FieldValidator` (genéricas: `email()`,
+`integer()`); `FieldDefinition` sólo describe etiquetas, tamaño y obligatoriedad,
+y su método `validate()` delega para mantener compatibilidad. Los mensajes
+concretos siguen declarándose en el descriptor de cada dominio.
+
+## 4. Añadir un dominio nuevo (sin tocar el componente ni la UI)
 
 Implementa `EntityDescriptor` con dos cosas: el mapeo JDBC y la descripción
 que consume la interfaz.
@@ -115,7 +140,9 @@ public final class PersonMapping implements EntityDescriptor {
     public RecordDefinition recordDefinition() {
         return new RecordDefinition("Persona", "Personas", List.of(
             FieldDefinition.key("id", "ID").build(),
-            FieldDefinition.text("nombre", "Nombre *", 100).required().build()
+            FieldDefinition.text("nombre", "Nombre *", 100).required().build(),
+            FieldDefinition.text("correo", "Correo", 150)
+                .validator(FieldValidator.email(), "Correo no válido.").build()
         ));
     }
 }
@@ -146,7 +173,8 @@ el único que genera SQL, siempre a través de un `Dialect`.
 - **Errores**: `DuplicateKeyException` se decide por `SQLState`/`errorCode`,
   no comparando textos de mensajes.
 - **Capa legacy**: `ConnectionProviderRegistry` y `DatabaseConnection`
-  siguen disponibles como adaptadores, pero no son el eje del diseño.
+  siguen disponibles como adaptadores delgados, comparten `ConfigProfiles`
+  con la arquitectura actual y no son el eje del diseño.
 
 > **Seguridad:** no distribuyas el JAR con `config.properties` real: el
 > `jar-with-dependencies` incluye los recursos compilados con credenciales.
