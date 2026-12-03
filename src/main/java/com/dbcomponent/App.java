@@ -1,37 +1,24 @@
 package com.dbcomponent;
 
 import com.dbcomponent.core.ConfiguredDataContextProvider;
-import com.dbcomponent.demo.StudentMapping;
-import com.dbcomponent.demo.pets.PetMapping;
-import com.dbcomponent.record.EntityDescriptor;
 import com.dbcomponent.ui.MainWindow;
 import com.dbcomponent.ui.MainWindowController;
 
 import javax.swing.*;
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 /**
- * Punto de entrada: registra dominios y deja que la configuración decida
- * cuál se usa en cada base de datos.
+ * Punto de entrada de la aplicación de demostración.
+ * La configuración (config.properties) define perfiles, consultas y contexto.
  */
-
-// Adaptar a consumir archivo .JSON en el que vendran las querys de cada BDD en especifico 
 public class App {
 
     public static void main(String[] args) {
-        // Catálogo de dominios disponibles. La librería no conoce ninguno.
-        // Se admiten alias cortos y nombres fully-qualified en config.properties.
-        Map<String, EntityDescriptor> descriptors = new LinkedHashMap<>();
-        register(descriptors, "students", new StudentMapping());
-        register(descriptors, "pets", new PetMapping());
-
         String activeOverride = args.length > 0 ? args[0] : null;
 
         ConfiguredDataContextProvider contexts;
         MainWindowController controller;
         try {
-            contexts = ConfiguredDataContextProvider.load(descriptors, activeOverride);
+            contexts = ConfiguredDataContextProvider.load(activeOverride);
             if (contexts.names().isEmpty()) {
                 JOptionPane.showMessageDialog(null,
                     "No hay orígenes de datos configurados.\nRevisa config.properties.",
@@ -68,11 +55,5 @@ public class App {
             }
             new MainWindow(controller).setVisible(true);
         });
-    }
-
-    private static void register(Map<String, EntityDescriptor> descriptors,
-                                 String alias, EntityDescriptor descriptor) {
-        descriptors.put(alias, descriptor);
-        descriptors.put(descriptor.getClass().getName(), descriptor);
     }
 }

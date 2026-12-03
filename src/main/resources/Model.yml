@@ -1,0 +1,39 @@
+version: "1.0"
+database: demo
+entities:
+  - name: items
+    columns:
+      - name: id
+        type: INTEGER
+        primaryKey: true
+        autoIncrement: true
+        nullable: false
+      - name: name
+        type: TEXT
+        nullable: false
+        length: 255
+      - name: quantity
+        type: INTEGER
+        nullable: false
+      - name: price
+        type: NUMERIC
+        nullable: true
+
+  - name: actor
+    columns:
+      - name: actor_id
+        type: INTEGER
+        primaryKey: true
+        autoIncrement: true
+        nullable: false
+      - name: first_name
+        type: VARCHAR
+        length: 45
+        nullable: false
+      - name: last_name
+        type: VARCHAR
+        length: 45
+        nullable: false
+      - name: last_update
+        type: TIMESTAMP
+        nullable: false

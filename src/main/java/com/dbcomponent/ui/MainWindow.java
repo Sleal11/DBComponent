@@ -1,7 +1,16 @@
 package com.dbcomponent.ui;
 
+import com.dbcomponent.component.DBComponent;
+import com.dbcomponent.core.ConnectionConfig;
+import com.dbcomponent.core.DBComponentException;
 import com.dbcomponent.core.DataAccessException;
 import com.dbcomponent.core.DuplicateKeyException;
+import com.dbcomponent.core.QueryResult;
+import com.dbcomponent.datamodel.DataModel;
+import com.dbcomponent.metadata.ColumnMetadata;
+import com.dbcomponent.metadata.DatabaseMetadata;
+import com.dbcomponent.metadata.ForeignKeyMetadata;
+import com.dbcomponent.metadata.TableMetadata;
 import com.dbcomponent.record.FieldDefinition;
 import com.dbcomponent.record.RecordDefinition;
 import com.dbcomponent.record.RecordRow;
@@ -11,6 +20,8 @@ import javax.swing.border.EmptyBorder;
 import javax.swing.plaf.basic.BasicButtonUI;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
+import java.io.File;
+import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -66,6 +77,29 @@ public class MainWindow extends JFrame {
 
     private JPanel centerHolder;
 
+    // Componente spec (4.x)
+    private final DBComponent dbComponent = new DBComponent();
+    private JTextField txtConnUrl;
+    private JTextField txtConnUser;
+    private JPasswordField txtConnPassword;
+    private JTextField txtConnDriver;
+    private JComboBox<String> cmbConnManager;
+    private JLabel lblSpecConnStatus;
+    private JTextArea txtSql;
+    private DefaultTableModel sqlTableModel;
+    private JTable sqlTable;
+    private JLabel lblSqlStatus;
+    private JComboBox<String> cmbNamedQuery;
+    private JTextField txtNamedParams;
+    private DefaultTableModel namedTableModel;
+    private JTable namedTable;
+    private JTextArea txtNamedSql;
+    private JTextArea txtTxLog;
+    private JLabel lblTxStatus;
+    private JTextArea txtModelOutput;
+    private JTree metadataTree;
+    private JTextArea txtMetadataInfo;
+
     // =========================================================================
     //  CONSTRUCTOR
     // =========================================================================
@@ -87,8 +121,8 @@ public class MainWindow extends JFrame {
 
     private void buildUI() {
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setSize(1050, 650);
-        setMinimumSize(new Dimension(900, 550));
+        setSize(1200, 720);
+        setMinimumSize(new Dimension(1000, 620));
         setLocationRelativeTo(null);
         getContentPane().setBackground(COLOR_BG);
         setLayout(new BorderLayout(0, 0));
@@ -100,11 +134,27 @@ public class MainWindow extends JFrame {
             }
         });
 
-        add(buildHeader(),    BorderLayout.NORTH);
+        JTabbedPane tabs = new JTabbedPane();
+        tabs.setFont(FONT_LABEL);
+        tabs.addTab("CRUD", buildCrudTab());
+        tabs.addTab("Conexión", buildConnectionTab());
+        tabs.addTab("Consultas SQL", buildSqlTab());
+        tabs.addTab("Named Queries", buildNamedQueriesTab());
+        tabs.addTab("Transacciones", buildTransactionsTab());
+        tabs.addTab("Modelo de datos", buildDataModelTab());
+        tabs.addTab("Metadatos", buildMetadataTab());
+        add(tabs, BorderLayout.CENTER);
+    }
+
+    private JPanel buildCrudTab() {
+        JPanel crud = new JPanel(new BorderLayout(0, 0));
+        crud.setBackground(COLOR_BG);
+        crud.add(buildHeader(), BorderLayout.NORTH);
         centerHolder = new JPanel(new BorderLayout());
         centerHolder.setBackground(COLOR_BG);
-        add(centerHolder,     BorderLayout.CENTER);
-        add(buildStatusBar(), BorderLayout.SOUTH);
+        crud.add(centerHolder, BorderLayout.CENTER);
+        crud.add(buildStatusBar(), BorderLayout.SOUTH);
+        return crud;
     }
 
     private JPanel buildHeader() {
@@ -529,6 +579,11 @@ public class MainWindow extends JFrame {
         } catch (RuntimeException e) {
             System.err.println("Error al cerrar los contextos: " + e.getMessage());
         }
+        try {
+            dbComponent.close();
+        } catch (RuntimeException e) {
+            System.err.println("Error al cerrar DBComponent: " + e.getMessage());
+        }
     }
 
     // ── Diálogos de mensajes ──────────────────────────────────────────────────
@@ -543,5 +598,483 @@ public class MainWindow extends JFrame {
 
     private void showError(String title, String message) {
         JOptionPane.showMessageDialog(this, message, "❌ " + title, JOptionPane.ERROR_MESSAGE);
+    }
+
+    // =========================================================================
+    //  SPEC TABS (4.1 - 4.7)
+    // =========================================================================
+
+    private JScrollPane buildConnectionTab() {
+        JPanel panel = baseCardPanel();
+        JPanel form = new JPanel(new GridBagLayout());
+        form.setOpaque(false);
+        GridBagConstraints c = new GridBagConstraints();
+        c.insets = new Insets(6, 6, 6, 6);
+        c.fill = GridBagConstraints.HORIZONTAL;
+        c.weightx = 1;
+
+        cmbConnManager = new JComboBox<>(new String[]{"PostgreSQL", "SQLite"});
+        txtConnUrl = new JTextField("jdbc:sqlite:./app.db", 40);
+        txtConnUser = new JTextField("", 20);
+        txtConnPassword = new JPasswordField("", 20);
+        txtConnDriver = new JTextField("org.sqlite.JDBC", 30);
+        lblSpecConnStatus = new JLabel("● Sin conexión");
+        lblSpecConnStatus.setForeground(STATUS_ERR);
+
+        cmbConnManager.addActionListener(e -> applyManagerDefaults());
+        int row = 0;
+        addRow(form, c, row++, "Gestor", cmbConnManager);
+        addRow(form, c, row++, "URL", txtConnUrl);
+        addRow(form, c, row++, "Usuario", txtConnUser);
+        addRow(form, c, row++, "Contraseña", txtConnPassword);
+        addRow(form, c, row++, "Driver JDBC", txtConnDriver);
+
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        actions.setOpaque(false);
+        JButton btnConnect = createButton("Conectar", BTN_INSERT);
+        JButton btnDisconnect = createButton("Desconectar", BTN_DELETE);
+        JButton btnStatus = createButton("Estado", BTN_REFRESH);
+        btnConnect.addActionListener(e -> connectSpec());
+        btnDisconnect.addActionListener(e -> disconnectSpec());
+        btnStatus.addActionListener(e -> refreshSpecStatus());
+        actions.add(btnConnect);
+        actions.add(btnDisconnect);
+        actions.add(btnStatus);
+        actions.add(lblSpecConnStatus);
+
+        c.gridx = 0; c.gridy = row; c.gridwidth = 2;
+        form.add(actions, c);
+
+        panel.add(sectionTitle("Conexión (Connect / Disconnect)"), BorderLayout.NORTH);
+        panel.add(form, BorderLayout.CENTER);
+        applyManagerDefaults();
+        return wrapScroll(panel);
+    }
+
+    private JPanel buildSqlTab() {
+        JPanel panel = baseCardPanel();
+        panel.setLayout(new BorderLayout(8, 8));
+
+        txtSql = new JTextArea(8, 60);
+        txtSql.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
+        txtSql.setText("SELECT name FROM sqlite_master WHERE type='table'");
+        sqlTableModel = new DefaultTableModel();
+        sqlTable = new JTable(sqlTableModel);
+        styleTable(sqlTable);
+        lblSqlStatus = new JLabel("Listo");
+
+        JButton run = createButton("Ejecutar SQL", BTN_INSERT);
+        run.addActionListener(e -> runSql());
+
+        JPanel top = new JPanel(new BorderLayout(8, 8));
+        top.setOpaque(false);
+        top.add(new JScrollPane(txtSql), BorderLayout.CENTER);
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        actions.setOpaque(false);
+        actions.add(run);
+        actions.add(lblSqlStatus);
+        top.add(actions, BorderLayout.SOUTH);
+
+        panel.add(sectionTitle("Consultas SQL (encapsuladas por DBComponent)"), BorderLayout.NORTH);
+        panel.add(top, BorderLayout.PAGE_START);
+        panel.add(new JScrollPane(sqlTable), BorderLayout.CENTER);
+        return panel;
+    }
+
+    private JPanel buildNamedQueriesTab() {
+        JPanel panel = baseCardPanel();
+        cmbNamedQuery = new JComboBox<>();
+        txtNamedParams = new JTextField(30);
+        txtNamedSql = new JTextArea(4, 60);
+        txtNamedSql.setEditable(false);
+        txtNamedSql.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        namedTableModel = new DefaultTableModel();
+        namedTable = new JTable(namedTableModel);
+        styleTable(namedTable);
+
+        JButton load = createButton("Cargar Queries.json", BTN_REFRESH);
+        JButton loadFile = createButton("Cargar archivo...", BTN_CLEAR);
+        JButton run = createButton("Ejecutar Named Query", BTN_INSERT);
+        load.addActionListener(e -> loadNamedQueriesResource());
+        loadFile.addActionListener(e -> loadNamedQueriesFile());
+        run.addActionListener(e -> runNamedQuery());
+        cmbNamedQuery.addActionListener(e -> showSelectedNamedQuery());
+
+        JPanel controls = new JPanel(new GridBagLayout());
+        controls.setOpaque(false);
+        GridBagConstraints c = new GridBagConstraints();
+        c.insets = new Insets(4, 4, 4, 4);
+        c.fill = GridBagConstraints.HORIZONTAL;
+        c.weightx = 1;
+        addRow(controls, c, 0, "Consulta", cmbNamedQuery);
+        addRow(controls, c, 1, "Parámetros (coma)", txtNamedParams);
+        c.gridx = 0; c.gridy = 2; c.gridwidth = 2;
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        actions.setOpaque(false); actions.add(load); actions.add(loadFile); actions.add(run);
+        controls.add(actions, c);
+        c.gridy = 3; controls.add(new JScrollPane(txtNamedSql), c);
+
+        panel.setLayout(new BorderLayout(8, 8));
+        panel.add(sectionTitle("Named Queries (Queries.json)"), BorderLayout.NORTH);
+        panel.add(controls, BorderLayout.PAGE_START);
+        panel.add(new JScrollPane(namedTable), BorderLayout.CENTER);
+        return panel;
+    }
+
+    private JPanel buildTransactionsTab() {
+        JPanel panel = baseCardPanel();
+        txtTxLog = new JTextArea(12, 60);
+        txtTxLog.setEditable(false);
+        txtTxLog.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        lblTxStatus = new JLabel("Transacción: inactiva");
+
+        JButton begin = createButton("Begin", BTN_CLEAR);
+        JButton commit = createButton("Commit", BTN_UPDATE);
+        JButton rollback = createButton("Rollback", BTN_DELETE);
+        JButton demo = createButton("Demo commit/rollback", BTN_INSERT);
+        begin.addActionListener(e -> txBegin());
+        commit.addActionListener(e -> txCommit());
+        rollback.addActionListener(e -> txRollback());
+        demo.addActionListener(e -> txDemo());
+
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        actions.setOpaque(false);
+        actions.add(begin); actions.add(commit); actions.add(rollback); actions.add(demo); actions.add(lblTxStatus);
+
+        panel.setLayout(new BorderLayout(8, 8));
+        panel.add(sectionTitle("Transacciones (BEGIN / COMMIT / ROLLBACK)"), BorderLayout.NORTH);
+        panel.add(actions, BorderLayout.PAGE_START);
+        panel.add(new JScrollPane(txtTxLog), BorderLayout.CENTER);
+        return panel;
+    }
+
+    private JPanel buildDataModelTab() {
+        JPanel panel = baseCardPanel();
+        txtModelOutput = new JTextArea(20, 70);
+        txtModelOutput.setEditable(false);
+        txtModelOutput.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        JButton load = createButton("Cargar Model.yml (resource)", BTN_INSERT);
+        JButton loadFile = createButton("Cargar archivo...", BTN_REFRESH);
+        load.addActionListener(e -> loadModelResource());
+        loadFile.addActionListener(e -> loadModelFile());
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        actions.setOpaque(false); actions.add(load); actions.add(loadFile);
+        panel.setLayout(new BorderLayout(8, 8));
+        panel.add(sectionTitle("Load Data Model (YAML)"), BorderLayout.NORTH);
+        panel.add(actions, BorderLayout.PAGE_START);
+        panel.add(new JScrollPane(txtModelOutput), BorderLayout.CENTER);
+        return panel;
+    }
+
+    private JPanel buildMetadataTab() {
+        JPanel panel = baseCardPanel();
+        metadataTree = new JTree(new javax.swing.tree.DefaultMutableTreeNode("Sin metadatos"));
+        txtMetadataInfo = new JTextArea(8, 40);
+        txtMetadataInfo.setEditable(false);
+        txtMetadataInfo.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        JButton load = createButton("Listar metadatos", BTN_INSERT);
+        load.addActionListener(e -> loadMetadata());
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        actions.setOpaque(false); actions.add(load);
+        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, new JScrollPane(metadataTree), new JScrollPane(txtMetadataInfo));
+        split.setDividerLocation(350);
+        panel.setLayout(new BorderLayout(8, 8));
+        panel.add(sectionTitle("List Metadata (DatabaseMetaData)"), BorderLayout.NORTH);
+        panel.add(actions, BorderLayout.PAGE_START);
+        panel.add(split, BorderLayout.CENTER);
+        return panel;
+    }
+
+    // ── Spec actions ────────────────────────────────────────────────────────
+
+    private void applyManagerDefaults() {
+        String manager = (String) cmbConnManager.getSelectedItem();
+        if ("PostgreSQL".equals(manager)) {
+            txtConnUrl.setText("jdbc:postgresql://localhost:5432/sakila2");
+            txtConnDriver.setText("org.postgresql.Driver");
+            if (txtConnUser.getText().isBlank()) txtConnUser.setText("postgres");
+        } else {
+            txtConnUrl.setText("jdbc:sqlite:./app.db");
+            txtConnDriver.setText("org.sqlite.JDBC");
+        }
+    }
+
+    private void connectSpec() {
+        try {
+            String url = txtConnUrl.getText().trim();
+            String user = txtConnUser.getText().trim();
+            String pass = new String(txtConnPassword.getPassword());
+            String driver = txtConnDriver.getText().trim();
+            ConnectionConfig cfg = new ConnectionConfig(url, user.isBlank() ? null : user, pass.isBlank() ? null : pass, driver, 10);
+            dbComponent.connect(cfg);
+            refreshSpecStatus();
+            showSuccess("Conexión establecida: " + url);
+        } catch (Exception e) {
+            showError("Conexión", e.getMessage());
+            refreshSpecStatus();
+        }
+    }
+
+    private void disconnectSpec() {
+        try {
+            dbComponent.disconnect();
+            refreshSpecStatus();
+        } catch (Exception e) {
+            showError("Desconexión", e.getMessage());
+        }
+    }
+
+    private void refreshSpecStatus() {
+        boolean ok = dbComponent.isConnected();
+        lblSpecConnStatus.setText(ok ? "● Conectado" : "● Sin conexión");
+        lblSpecConnStatus.setForeground(ok ? STATUS_OK : STATUS_ERR);
+    }
+
+    private void runSql() {
+        try {
+            ensureSpecConnected();
+            String sql = txtSql.getText();
+            QueryResult result = dbComponent.executeQuery(sql);
+            renderResult(result, sqlTableModel);
+            lblSqlStatus.setText(result.isUpdate() ? "Filas afectadas: " + result.getAffectedRows() : "Filas: " + result.getRows().size());
+        } catch (Exception e) {
+            showError("Consulta SQL", e.getMessage());
+        }
+    }
+
+    private void loadNamedQueriesResource() {
+        try {
+            dbComponent.loadNamedQueries("Queries.json");
+            refreshNamedQueryList();
+            showSuccess("Queries.json cargado desde recursos.");
+        } catch (Exception e) {
+            showError("Named Queries", e.getMessage());
+        }
+    }
+
+    private void loadNamedQueriesFile() {
+        JFileChooser chooser = new JFileChooser();
+        if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
+            File file = chooser.getSelectedFile();
+            try {
+                dbComponent.loadNamedQueries(file.toPath());
+                refreshNamedQueryList();
+                showSuccess("Consultas cargadas: " + file.getName());
+            } catch (Exception e) {
+                showError("Named Queries", e.getMessage());
+            }
+        }
+    }
+
+    private void refreshNamedQueryList() {
+        cmbNamedQuery.removeAllItems();
+        for (String name : dbComponent.getNamedQueries().all().keySet()) {
+            cmbNamedQuery.addItem(name);
+        }
+        showSelectedNamedQuery();
+    }
+
+    private void showSelectedNamedQuery() {
+        String name = (String) cmbNamedQuery.getSelectedItem();
+        if (name == null) { txtNamedSql.setText(""); return; }
+        try { txtNamedSql.setText(dbComponent.getNamedQueries().get(name)); }
+        catch (Exception e) { txtNamedSql.setText(""); }
+    }
+
+    private void runNamedQuery() {
+        try {
+            ensureSpecConnected();
+            String name = (String) cmbNamedQuery.getSelectedItem();
+            if (name == null || name.isBlank()) {
+                showWarning("Selecciona o carga una consulta nombrada.");
+                return;
+            }
+            Object[] params = parseParams(txtNamedParams.getText());
+            QueryResult result = dbComponent.executeNamedQuery(name, params);
+            renderResult(result, namedTableModel);
+        } catch (Exception e) {
+            showError("Named Query", e.getMessage());
+        }
+    }
+
+    private void txBegin() {
+        try { ensureSpecConnected(); dbComponent.beginTransaction(); txLog("BEGIN"); refreshTxStatus(); }
+        catch (Exception e) { showError("Transacción", e.getMessage()); }
+    }
+
+    private void txCommit() {
+        try { dbComponent.commit(); txLog("COMMIT"); refreshTxStatus(); }
+        catch (Exception e) { showError("Transacción", e.getMessage()); }
+    }
+
+    private void txRollback() {
+        try { dbComponent.rollback(); txLog("ROLLBACK"); refreshTxStatus(); }
+        catch (Exception e) { showError("Transacción", e.getMessage()); }
+    }
+
+    private void txDemo() {
+        try {
+            ensureSpecConnected();
+            String table = JOptionPane.showInputDialog(this, "Tabla para demo (debe existir):", "items");
+            if (table == null || table.isBlank()) return;
+            dbComponent.beginTransaction(); txLog("BEGIN demo");
+            QueryResult r1 = dbComponent.executeQuery("INSERT INTO " + table + "(name, quantity, price) VALUES (?,?,?)", "TX_DEMO", 1, 1);
+            txLog("INSERT demo filas=" + r1.getAffectedRows());
+            dbComponent.rollback(); txLog("ROLLBACK demo");
+            showSuccess("Demo completada: INSERT ejecutado y luego ROLLBACK. Verifica que no quedó el registro TX_DEMO.");
+            refreshTxStatus();
+        } catch (Exception e) {
+            try { if (dbComponent.isTransactionActive()) dbComponent.rollback(); } catch (Exception ignored) {}
+            txLog("ERROR demo: " + e.getMessage());
+            refreshTxStatus();
+            showError("Demo transacción", e.getMessage());
+        }
+    }
+
+    private void loadModelResource() {
+        try {
+            DataModel model = dbComponent.loadDataModel("Model.yml");
+            txtModelOutput.setText(renderModel(model));
+        } catch (Exception e) { showError("Modelo YAML", e.getMessage()); }
+    }
+
+    private void loadModelFile() {
+        JFileChooser chooser = new JFileChooser();
+        if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
+            try {
+                DataModel model = dbComponent.loadDataModel(chooser.getSelectedFile().toPath());
+                txtModelOutput.setText(renderModel(model));
+            } catch (Exception e) { showError("Modelo YAML", e.getMessage()); }
+        }
+    }
+
+    private void loadMetadata() {
+        try {
+            ensureSpecConnected();
+            DatabaseMetadata meta = dbComponent.listMetadata();
+            txtMetadataInfo.setText("Producto: " + meta.getProductName() + "\nVersión: " + meta.getProductVersion()
+                + "\nDriver: " + meta.getDriverName() + " " + meta.getDriverVersion()
+                + "\nURL: " + meta.getUrl() + "\nUsuario: " + meta.getUserName()
+                + "\nTablas: " + meta.getTables().size());
+            javax.swing.tree.DefaultMutableTreeNode root = new javax.swing.tree.DefaultMutableTreeNode(meta.getProductName());
+            for (TableMetadata t : meta.getTables()) {
+                javax.swing.tree.DefaultMutableTreeNode tn = new javax.swing.tree.DefaultMutableTreeNode("Tabla: " + t.getName());
+                javax.swing.tree.DefaultMutableTreeNode cols = new javax.swing.tree.DefaultMutableTreeNode("Columnas");
+                for (ColumnMetadata col : t.getColumns()) {
+                    cols.add(new javax.swing.tree.DefaultMutableTreeNode(col.getName() + " : " + col.getTypeName()
+                        + (col.isNullable() ? "" : " NOT NULL") + (col.isAutoIncrement() ? " AUTO" : "")));
+                }
+                javax.swing.tree.DefaultMutableTreeNode pks = new javax.swing.tree.DefaultMutableTreeNode("PK: " + t.getPrimaryKeys());
+                javax.swing.tree.DefaultMutableTreeNode fks = new javax.swing.tree.DefaultMutableTreeNode("FKs");
+                for (ForeignKeyMetadata fk : t.getForeignKeys()) {
+                    fks.add(new javax.swing.tree.DefaultMutableTreeNode(fk.getColumnName() + " -> " + fk.getReferencedTable() + "." + fk.getReferencedColumn()));
+                }
+                tn.add(cols); tn.add(pks); tn.add(fks);
+                root.add(tn);
+            }
+            metadataTree.setModel(new javax.swing.tree.DefaultTreeModel(root));
+            for (int i = 0; i < metadataTree.getRowCount(); i++) metadataTree.expandRow(i);
+        } catch (Exception e) { showError("Metadatos", e.getMessage()); }
+    }
+
+    // ── Spec helpers ────────────────────────────────────────────────────────
+
+    private void ensureSpecConnected() {
+        if (!dbComponent.isConnected()) {
+            throw new DBComponentException("No hay conexión activa en DBComponent. Usa la pestaña Conexión.");
+        }
+    }
+
+    private Object[] parseParams(String text) {
+        if (text == null || text.isBlank()) return new Object[0];
+        String[] parts = text.split(",");
+        Object[] params = new Object[parts.length];
+        for (int i = 0; i < parts.length; i++) params[i] = parts[i].trim();
+        return params;
+    }
+
+    private void renderResult(QueryResult result, DefaultTableModel model) {
+        model.setRowCount(0);
+        model.setColumnCount(0);
+        if (result.isUpdate()) {
+            model.setColumnIdentifiers(new Object[]{"affectedRows", "generatedKey"});
+            model.addRow(new Object[]{result.getAffectedRows(), result.getGeneratedKey()});
+            return;
+        }
+        for (String col : result.getColumns()) model.addColumn(col);
+        for (Map<String, Object> row : result.getRows()) {
+            Object[] data = new Object[result.getColumns().size()];
+            for (int i = 0; i < result.getColumns().size(); i++) data[i] = row.get(result.getColumns().get(i));
+            model.addRow(data);
+        }
+    }
+
+    private String renderModel(DataModel model) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("version: ").append(model.getVersion()).append('\n');
+        sb.append("database: ").append(model.getDatabase()).append('\n');
+        for (DataModel.EntityModel e : model.getEntities()) {
+            sb.append("\nEntidad: ").append(e.getName()).append('\n');
+            for (DataModel.ColumnModel c : e.getColumns()) {
+                sb.append("  - ").append(c.getName()).append(" ").append(c.getType());
+                if (Boolean.TRUE.equals(c.getPrimaryKey())) sb.append(" PK");
+                if (Boolean.TRUE.equals(c.getAutoIncrement())) sb.append(" AUTO");
+                if (Boolean.FALSE.equals(c.getNullable())) sb.append(" NOT NULL");
+                if (c.getLength() != null) sb.append("(").append(c.getLength()).append(")");
+                if (c.getReferences() != null) sb.append(" -> ").append(c.getReferences());
+                sb.append('\n');
+            }
+        }
+        return sb.toString();
+    }
+
+    private void txLog(String msg) {
+        txtTxLog.append(msg + "\n");
+    }
+
+    private void refreshTxStatus() {
+        boolean active = dbComponent.isTransactionActive();
+        lblTxStatus.setText("Transacción: " + (active ? "activa" : "inactiva"));
+        lblTxStatus.setForeground(active ? BTN_UPDATE : STATUS_ERR);
+    }
+
+    private JPanel baseCardPanel() {
+        JPanel card = new JPanel(new BorderLayout(0, 16));
+        card.setBackground(COLOR_CARD_BG);
+        card.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(COLOR_BORDER, 1, true),
+            new EmptyBorder(20, 20, 20, 20)
+        ));
+        return card;
+    }
+
+    private JLabel sectionTitle(String text) {
+        JLabel l = new JLabel(text);
+        l.setFont(new Font("Segoe UI", Font.BOLD, 15));
+        l.setForeground(new Color(30, 41, 59));
+        l.setBorder(new EmptyBorder(0, 0, 8, 0));
+        return l;
+    }
+
+    private void addRow(JPanel form, GridBagConstraints c, int row, String label, JComponent field) {
+        c.gridwidth = 1; c.weightx = 0; c.gridx = 0; c.gridy = row;
+        JLabel l = new JLabel(label);
+        l.setFont(FONT_LABEL);
+        form.add(l, c);
+        c.gridx = 1; c.weightx = 1;
+        form.add(field, c);
+    }
+
+    private JScrollPane wrapScroll(JPanel panel) {
+        JScrollPane sp = new JScrollPane(panel);
+        sp.setBorder(null);
+        sp.getViewport().setBackground(COLOR_BG);
+        return sp;
+    }
+
+    private void styleTable(JTable t) {
+        t.setFont(FONT_INPUT);
+        t.setRowHeight(26);
+        t.getTableHeader().setFont(new Font("Segoe UI", Font.BOLD, 12));
     }
 }

@@ -1,0 +1,22 @@
+{
+  "listarUsuarios": "SELECT * FROM usuarios",
+  "buscarUsuario": "SELECT * FROM usuarios WHERE id = ?",
+
+  "items.selectAll": "SELECT id, name, quantity, price FROM items ORDER BY id",
+  "items.insert": "INSERT INTO items(name, quantity, price) VALUES (?, ?, ?)",
+  "items.update": "UPDATE items SET name = ?, quantity = ?, price = ? WHERE id = ?",
+  "items.delete": "DELETE FROM items WHERE id = ?",
+  "items.count": "SELECT COUNT(*) AS total FROM items",
+
+  "sakila_actor.selectAll": "SELECT actor_id, first_name, last_name, last_update FROM actor ORDER BY actor_id",
+  "sakila_actor.insert": "INSERT INTO actor(first_name, last_name, last_update) VALUES (?, ?, ?)",
+  "sakila_actor.update": "UPDATE actor SET first_name = ?, last_name = ?, last_update = ? WHERE actor_id = ?",
+  "sakila_actor.delete": "DELETE FROM actor WHERE actor_id = ?",
+  "sakila_actor.count": "SELECT COUNT(*) AS total FROM actor",
+
+  "sakila_category.selectAll": "SELECT category_id, name, last_update FROM category ORDER BY category_id",
+  "sakila_category.insert": "INSERT INTO category(name, last_update) VALUES (?, ?)",
+  "sakila_category.update": "UPDATE category SET name = ?, last_update = ? WHERE category_id = ?",
+  "sakila_category.delete": "DELETE FROM category WHERE category_id = ?",
+  "sakila_category.count": "SELECT COUNT(*) AS total FROM category"
+}

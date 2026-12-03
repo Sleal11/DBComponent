@@ -1,54 +1,51 @@
-# =============================================================
-#  DB Component - Ejemplo de configuración multi-dominio
-#  Copia este archivo como 'config.properties' y completa los valores.
-#  Cada 'db.profiles.<nombre>.*' define un origen de datos INDEPENDIENTE.
-#  Cada perfil elige su propio dominio con 'entity'.
-# =============================================================
+# ============================================================
+#  DB Component — archivo de configuración de ejemplo
+# ============================================================
+# Copia este archivo como config.properties y ajusta los valores.
+# Las credenciales quedan en config.properties (no en JSON).
 
-# Perfil que se usa al arrancar (se puede cambiar con: java -jar ... sqlite)
-db.active=postgres
+# Perfil activo por defecto
+db.active=items
 
-# --------------------- PostgreSQL: estudiantes ----------------
-db.profiles.postgres.url=jdbc:postgresql://localhost:5432/dbcomponent_db
-db.profiles.postgres.user=postgres
-db.profiles.postgres.password=TU_CONTRASEÑA_AQUI
-db.profiles.postgres.loginTimeout=10
-# Descriptor de entidad: nombre fully-qualified o alias registrado en App.
-db.profiles.postgres.entity=com.dbcomponent.demo.StudentMapping
-# Si la tabla no existe, créala desde los metadatos (sin script SQL).
-# db.profiles.postgres.createSchema=true
-db.profiles.postgres.dialect=postgresql
-# Necesario en el JAR fusionado (assembly no conserva java.sql.Driver):
-db.profiles.postgres.driver=org.postgresql.Driver
+# Ruta del archivo de consultas nombradas (JSON solo contiene queries)
+db.queriesResource=Queries.json
 
-# ---------------------- SQLite: mascotas ----------------------
-# No necesita usuario ni contraseña. Se crea el archivo si no existe.
-db.profiles.sqlite.url=jdbc:sqlite:./dbcomponent_demo.db
-db.profiles.sqlite.entity=com.dbcomponent.demo.pets.PetMapping
-db.profiles.sqlite.createSchema=true
-# db.profiles.sqlite.dialect=sqlite         # opcional; se detecta automáticamente
+# ------------------ SQLite: items ----------------------------
+db.profiles.items.url=jdbc:sqlite:./app.db
+db.profiles.items.driver=org.sqlite.JDBC
+db.profiles.items.entityName=Item
+db.profiles.items.entityPlural=Items
+db.profiles.items.key=id
+db.profiles.items.keyAuto=true
+db.profiles.items.fields=id:integer:key:auto;name:string:required:max=255;quantity:integer:required;price:decimal
+db.profiles.items.query.selectAll=items.selectAll
+db.profiles.items.query.insert=items.insert
+db.profiles.items.query.insert.params=name,quantity,price
+db.profiles.items.query.update=items.update
+db.profiles.items.query.update.params=name,quantity,price,id
+db.profiles.items.query.delete=items.delete
+db.profiles.items.query.delete.params=id
+db.profiles.items.query.count=items.count
 
-# En memoria, para pruebas rápidas:
-# db.profiles.sqlite_mem.url=jdbc:sqlite::memory:
-# db.profiles.sqlite_mem.entity=pets
-# db.profiles.sqlite_mem.createSchema=true
+# ------------------ PostgreSQL: Sakila actor -----------------
+# db.profiles.sakila_actor.url=jdbc:postgresql://localhost:5432/sakila2
+# db.profiles.sakila_actor.user=postgres
+# db.profiles.sakila_actor.password=CAMBIA_ESTO
+# db.profiles.sakila_actor.driver=org.postgresql.Driver
+# db.profiles.sakila_actor.entityName=Actor
+# db.profiles.sakila_actor.entityPlural=Actors
+# db.profiles.sakila_actor.key=actor_id
+# db.profiles.sakila_actor.keyAuto=true
+# db.profiles.sakila_actor.fields=actor_id:integer:key:auto;first_name:string:required:max=45;last_name:string:required:max=45;last_update:string:required:max=30
+# db.profiles.sakila_actor.query.selectAll=sakila_actor.selectAll
+# db.profiles.sakila_actor.query.insert=sakila_actor.insert
+# db.profiles.sakila_actor.query.insert.params=first_name,last_name,last_update
+# db.profiles.sakila_actor.query.update=sakila_actor.update
+# db.profiles.sakila_actor.query.update.params=first_name,last_name,last_update,actor_id
+# db.profiles.sakila_actor.query.delete=sakila_actor.delete
+# db.profiles.sakila_actor.query.delete.params=actor_id
+# db.profiles.sakila_actor.query.count=sakila_actor.count
 
-# ------------------ Tabla existente: sin clase mapping -----------
-# La tabla ya existe en app.db; no hay ItemMapping ni script nuevo.
-# Con 'table' no hace falta declarar 'entity' (se usa introspección JDBC).
-# db.profiles.items.url=jdbc:sqlite:./app.db
-# db.profiles.items.table=items
-# db.profiles.items.entity=metadata        # opcional si ya está 'table'
-# db.profiles.items.entityName=Item        # opcional; se deriva de 'items'
-# db.profiles.items.entityPlural=Items     # opcional; se deriva de 'items'
-# db.profiles.items.createSchema=false
-
-# ---------------------------------------------------------------
-# Compatibilidad con la configuración original (claves planas):
-# La clave db.url se registra automáticamente como perfil 'postgres'.
-# db.url=jdbc:postgresql://localhost:5432/dbcomponent_db
-# db.user=postgres
-# db.password=TU_CONTRASEÑA_AQUI
-# db.loginTimeout=10
-# db.entity=students
-# Nota: el perfil sigue necesitando su 'entity' (alias o clase).
+# ------------------ Archivos de demo -------------------------
+# Queries.json: consultas nombradas (solo SQL por nombre)
+# Model.yml: modelo de datos YAML para Load Data Model

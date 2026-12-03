@@ -39,6 +39,20 @@
             <version>3.46.1.0</version>
         </dependency>
 
+        <!-- JSON para Named Queries (Queries.json) -->
+        <dependency>
+            <groupId>com.google.code.gson</groupId>
+            <artifactId>gson</artifactId>
+            <version>2.11.0</version>
+        </dependency>
+
+        <!-- YAML para Load Data Model (Model.yml) -->
+        <dependency>
+            <groupId>org.yaml</groupId>
+            <artifactId>snakeyaml</artifactId>
+            <version>2.2</version>
+        </dependency>
+
         <!-- Tests: JUnit 5 (sin base de datos externa) -->
         <dependency>
             <groupId>org.junit.jupiter</groupId>
